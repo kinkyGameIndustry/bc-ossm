@@ -1,0 +1,102 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSSM • Gast</title>
+<style>
+body{background:#10141e;color:#edf2ff;font:16px/1.5 system-ui;max-width:640px;margin:6vh auto;padding:16px}
+button,input{font:inherit;background:#253145;color:inherit;border:0;border-radius:10px;padding:10px;margin:4px}
+button{background:#7de3ca;color:#10141e;cursor:pointer}video{width:100%;max-height:54vh;border-radius:14px}
+#log{white-space:pre-wrap;overflow-wrap:anywhere}#stop{background:#ff8790}strong{color:#7de3ca}
+</style>
+<h2>OSSM · Gastsessie</h2>
+<p id="info">Met verbinden deel je mogelijk je IP-adres met de ander. Je eigen camera en microfoon blijven uit. Alleen voor volwassenen.</p>
+<div id="invite"><label>Uitnodiging<br><textarea id="ticket" rows="3" style="width:95%" placeholder="Plak de BCO1-code of volledige uitnodigingslink"></textarea></label></div>
+<div id="response" hidden><p>Fluister elk deel apart aan de afzender in BC. Wacht daarna op de korte controlecode.</p><div id="parts"></div></div>
+<button id="join">Verbinden</button><button id="leave" hidden>Verlaten</button>
+<video autoplay playsinline muted></video>
+<div id="controls" hidden><label>Tempo <input id="power" type="range" min="1" max="100" value="25"></label>
+<button id="pulse">Beweeg 1 seconde</button><button id="stop">STOP</button></div>
+<form hidden><p id="log"></p><input maxlength="250" placeholder="Bericht"><button>Verstuur</button></form>
+<script>
+const $=q=>document.querySelector(q);
+$('#ticket').value=location.hash.slice(1);
+if(location.hash&&location.protocol==='https:')history.replaceState(null,'',location.pathname);
+let pc,dc,stamp,key;
+function end(){
+  $('#response').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;
+  $('#controls').hidden=$('form').hidden=$('#leave').hidden=true;
+  $('#info').textContent='Sessie beëindigd of link verlopen. Vraag zo nodig een nieuwe link.';
+}
+async function signal(path,sdp){
+  if(path==='/offer'){
+    const [type,id,body]=$('#ticket').value.trim().split('#').pop().split('.');
+    if(type!=='BCO1'||!/^[a-f0-9]{32}$/.test(id)||!body||body.length>11000)throw Error();
+    key=id;
+    const bin=Uint8Array.from(atob(body.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+    const r=new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    let text='';
+    for(;;){
+      const {value,done}=await r.read();
+      if(done)return text;
+      text+=new TextDecoder().decode(value);
+      if(text.length>50000){await r.cancel();throw Error();}
+    }
+  }
+  const stream=new Blob([sdp]).stream().pipeThrough(new CompressionStream('gzip'));
+  const packed=new Uint8Array(await new Response(stream).arrayBuffer());
+  const chunks=btoa(String.fromCharCode(...packed)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'').match(/.{1,1400}/g);
+  if(!chunks||chunks.length>10)throw Error();
+  $('#parts').replaceChildren();
+  chunks.forEach((chunk,i)=>{
+    const field=document.createElement('textarea'),button=document.createElement('button');
+    field.value=['BCA1',key,i+1,chunks.length,chunk].join('.');
+    field.readOnly=true;field.style.width='95%';
+    button.textContent='Kopieer antwoord '+(i+1)+' / '+chunks.length;
+    button.onclick=async()=>{
+      field.select();
+      try{await navigator.clipboard.writeText(field.value);button.textContent='Gekopieerd · '+(i+1)+' / '+chunks.length;}
+      catch{button.textContent='Gebruik Ctrl+C of ⌘C';}
+    };
+    $('#parts').append(field,button);
+  });
+  $('#response').hidden=false;
+  $('#info').textContent='Stuur het antwoord alleen privé. Het bevat netwerkgegevens.';
+}
+function send(data){if(dc?.readyState==='open')dc.send(JSON.stringify(data));}
+function log(text){$('#log').textContent=($('#log').textContent+'\n'+text).slice(-1800);}
+$('#join').onclick=async()=>{
+  $('#invite').hidden=$('#join').hidden=true;$('#leave').hidden=false;$('#info').textContent='Verbinden…';
+  try{
+    pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
+    pc.ontrack=e=>{$('video').srcObject=new MediaStream([e.track]);};
+    pc.onconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.connectionState))end();};
+    pc.ondatachannel=e=>{
+      dc=e.channel;dc.onclose=end;
+      const confirmCode=()=>{
+        $('#response').hidden=true;
+        const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000);
+        $('#info').textContent='Fluister deze code in Bondage Club naar de afzender om toegang te krijgen: '+code;
+        send({code});
+      };
+      if(dc.readyState==='open')confirmCode();else dc.onopen=confirmCode;
+      dc.onmessage=e=>{
+        const msg=JSON.parse(e.data);
+        if(msg.stamp)stamp=msg.stamp;
+        if(msg.ready){
+          $('#info').textContent='Verbonden · '+(msg.control?'Bediening binnen de ingestelde grenzen':'Alleen kijken')+(msg.chat?' · Chat aan':'');
+          $('#controls').hidden=!msg.control;$('form').hidden=!msg.chat;
+        }
+        if(msg.text)log('Host · '+msg.text);
+      };
+    };
+    await pc.setRemoteDescription({type:'offer',sdp:await signal('/offer')});
+    await pc.setLocalDescription(await pc.createAnswer());
+    if(pc.iceGatheringState!=='complete')await new Promise(r=>{pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')r();};setTimeout(r,5000);});
+    await signal('/answer',pc.localDescription.sdp);
+
+    setTimeout(()=>{if(dc?.readyState!=='open')end();},300000);
+  }catch{end();$('#invite').hidden=$('#join').hidden=false;$('#info').textContent='Controleer de volledige uitnodiging en probeer opnieuw.';}
+};
+$('form').onsubmit=e=>{e.preventDefault();const input=$('form input');if(input.value.trim()){send({text:input.value});log('Ik · '+input.value);input.value='';}};
+$('#pulse').onclick=()=>send({stamp,power:+$('#power').value});
+$('#stop').onclick=()=>send({stop:true});
+$('#leave').onclick=end;window.addEventListener('pagehide',end);
+</script></html>

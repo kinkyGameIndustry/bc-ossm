@@ -364,7 +364,9 @@ function equipment(items){
 }
 
 function connectMachine({url,key,code},take,tell,onClose){
-    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null;
+    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null,patterns=[],current=null,manual=0,canMove=false,pace=0;
+    // What the machine really does: its safety limits (fractions of the rail) and the pattern state it reports
+    let safety={depth:1,stroke:1,speed:1},reported=null;
     const opened=Date.now();
     let last=opened,ping=0,closed=false;
     const send=m=>{if(crypto&&ws.readyState===1)ws.send(crypto.encrypt(JSON.stringify(m)));};
@@ -384,6 +386,8 @@ function connectMachine({url,key,code},take,tell,onClose){
         (['paused','ready'].includes(machine.state)||machine.fault==='homing_failed');
     }
     const ready=()=>still()&&machine.homed===true&&!machine.fault;
+    // Activating needs control of a calibrated machine; the first movement still waits for a standstill
+    const armable=()=>auth&&machine&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&machine.homed===true&&!machine.fault;
     const canHome=()=>still()&&!machine.homed&&!home&&Number.isInteger(none);
     const timer=setInterval(()=>{
       const now=Date.now();
@@ -391,7 +395,7 @@ function connectMachine({url,key,code},take,tell,onClose){
       if(now-last>850||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Connection or session timed out');
       if(home&&now>=home)return finish('Calibration timed out');
       if(auth&&now-ping>=450){send({type:'ping'});ping=now;}
-      tell({operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!ready(),canHome:!!canHome(),state:!auth?'Connecting…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
+      tell({operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!armable(),canHome:!!canHome(),state:!auth?'Connecting…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
     },150);
     function command(m){
       if(closed)return;
@@ -411,18 +415,41 @@ function connectMachine({url,key,code},take,tell,onClose){
           send({type:'set',speed:0});send({type:'play',pattern:none});return;
         }
         if(m.type==='arm'){
-          if(!ready()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth||![1,5,15,30].includes(m.minutes))
+          if(!armable()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth||![1,5,15,30].includes(m.minutes))
             return finish('Check calibration, standstill, depth and stroke.');
           limits=m;deadline=now+m.minutes*60000+500;return;
         }
+        if(m.type==='limits'){
+          // New limits while active: the machine follows them without stopping
+          if(!deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth)return;
+          limits={...limits,depth:m.depth,stroke:m.stroke,max:m.max};
+          if(speed>m.max)speed=m.max;
+          if(speed||manual)send({type:'set',depth:m.depth/100,stroke:m.stroke/100,...(speed?{speed:speed/100}:{})});
+          return;
+        }
+        if(m.type==='move'){
+          // A manual position, as a fraction of the stroke: 0 shallowest, 1 deepest. The firmware keeps it within the stroke too.
+          if(!deadline||!canMove||!Number.isFinite(m.position)||m.position<0||m.position>1||!Number.isInteger(m.speed)||m.speed<1||m.speed>limits.max)return;
+          if(!manual&&!speed&&!ready())return;
+          if(!manual||m.speed!==pace)send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:0});
+          const shallow=(limits.depth-limits.stroke)/100;
+          send({type:'move',position:Math.round((shallow+m.position*limits.stroke/100)*1000)/1000});
+          manual=now;pace=m.speed;speed=0;started=false;current=null;return;
+        }
         if(m.type!=='tick'||!deadline)return;
         if(now>=deadline||!Number.isInteger(m.speed)||m.speed<0||m.speed>limits.max)return finish('Invalid speed');
-        if(speed===m.speed)return;
-        if(!m.speed){send({type:'pause'});started=false;}
-        else if(!speed){
+        const want=Number.isInteger(m.pattern)&&patterns.some(p=>p.idx===m.pattern)?m.pattern:pattern;
+        // Manual moves hold their position for a moment before a pause
+        if(manual&&!m.speed&&now-manual<1500)return;
+        if(speed===m.speed&&(!m.speed||want===current)&&!manual)return;
+        if(!m.speed){send({type:'pause'});started=false;manual=0;current=null;}
+        else if(!speed&&!manual){
           if(!ready())return;
           send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:0});
-          send({type:'play',pattern});
+          send({type:'play',pattern:want});current=want;
+        }else if(manual||want!==current){
+          send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100});
+          send({type:'play',pattern:want});current=want;manual=0;
         }else send({type:'set',speed:m.speed/100});
         speed=m.speed;
       }catch{finish('Invalid command');}
@@ -443,6 +470,9 @@ function connectMachine({url,key,code},take,tell,onClose){
           pattern=msg.patterns.find(p=>p.name==='Simple Stroke')?.idx;
           none=msg.patterns.find(p=>p.name==='None')?.idx;
           if(Number.isFinite(msg.minPosition)&&msg.maxPosition>msg.minPosition)rail=[msg.minPosition,msg.maxPosition];
+          canMove=msg.manual===true||msg.features.includes('manual');
+          patterns=msg.patterns.filter(p=>Number.isInteger(p.idx)&&typeof p.name==='string'&&p.name!=='None').map(p=>({idx:p.idx,name:p.name.slice(0,40)}));
+          tell({patterns,pattern,manual:canMove});
           if(!Number.isInteger(pattern)||!msg.features.includes('machine'))return finish('Unsupported firmware');
           send({type:'auth',code,take});
         }
@@ -451,7 +481,16 @@ function connectMachine({url,key,code},take,tell,onClose){
           if(!msg.ok)return finish('Control unavailable: '+msg.reason);
           auth=true;seen=Date.now();
         }
-        if(msg.type==='motion'&&rail&&Number.isFinite(msg.position))tell({motion:(msg.position-rail[0])/(rail[1]-rail[0])});
+        // After homing the status carries the measured rail, which replaces the one from hello
+        if(msg.type==='status'&&Number.isFinite(msg.minPosition)&&msg.maxPosition>msg.minPosition)rail=[msg.minPosition,msg.maxPosition];
+        if(msg.type==='limits'&&[msg.depth,msg.stroke].every(Number.isFinite))safety={depth:msg.depth,stroke:msg.stroke,speed:msg.speed??1};
+        if(msg.type==='state'&&[msg.depth,msg.stroke].every(Number.isFinite))reported=msg;
+        if(msg.type==='motion'&&rail&&Number.isFinite(msg.position)){
+          // The same sums as the firmware: the depth and stroke it really uses, within its safety limits
+          const depth=Math.min(reported?.depth??(limits?limits.depth/100:1),safety.depth,1);
+          const stroke=Math.min(reported?.stroke??(limits?limits.stroke/100:1),safety.stroke,depth);
+          tell({motion:Math.min(1,Math.max(0,(msg.position-rail[0])/(rail[1]-rail[0]))),depth,stroke,manual:!!manual});
+        }
         if(msg.type==='machine'){
           machine=msg;seen=Date.now();
           if(home){
@@ -474,7 +513,7 @@ function connectMachine({url,key,code},take,tell,onClose){
 
 /** Transparent overlay over the game that shows the OSSM rail and where the rod is right now. */
 const overlay=(()=>{
-  const RAIL_MM=180,MAX_MM_S=600,KEY='bcossm.v4.overlay';
+  const KEY='bcossm.v4.overlay';
   const box=document.createElement('div');
   box.id='bcossm-overlay';document.body.append(box);
   const root=box.attachShadow({mode:'closed'});
@@ -526,24 +565,19 @@ button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px so
   $('hide').onclick=()=>{api.enabled=false;onToggle?.(false);};
   let onToggle=null;
   const x=p=>START-LEN*Math.min(1,Math.max(0,p));
-  let enabled=true;try{enabled=localStorage.getItem(KEY)!=='off';}catch{}
-  let real=null,sim=null,label='',phase=0,last=performance.now();
+  let follow=null,enabled=true;try{enabled=localStorage.getItem(KEY)!=='off';}catch{}
+  let real=null,label='';
   function frame(time){
-    const dt=Math.min(.1,(time-last)/1000);last=time;
     let p=null,lo=0,hi=0;
     if(real&&time-real.at<1500){p=real.position;lo=real.lo;hi=real.hi;}
-    else if(sim&&sim.until>time){
-      lo=sim.lo;hi=sim.hi;
-      const mm=Math.max(1,(hi-lo)*RAIL_MM),v=MAX_MM_S*sim.speed;
-      if(v>0)phase+=dt*v/(2*mm);
-      p=lo+(hi-lo)*(1-Math.cos(phase*2*Math.PI))/2;
-    }
+    else{const v=follow?.();if(v){p=v.p;lo=v.lo;hi=v.hi;label=v.label||'';}}
     box.hidden=!enabled||p===null;
     if(!box.hidden){
       $('tip').setAttribute('transform',`translate(${x(p)} 0)`);
       $('rodBar').setAttribute('x',x(p));$('rodBar').setAttribute('width',START+20-x(p));
-      $('zone').setAttribute('x',x(hi)-30);$('zone').setAttribute('width',Math.max(0,x(lo)-x(hi)+60));
-      $('zoneLine').setAttribute('x',x(hi)-30);$('zoneLine').setAttribute('width',Math.max(0,x(lo)-x(hi)+60));
+      // The box fits the whole tip at both ends; the line under it marks the limits exactly
+      $('zone').setAttribute('x',x(hi)-26);$('zone').setAttribute('width',Math.max(0,x(lo)-x(hi)+44));
+      $('zoneLine').setAttribute('x',x(hi));$('zoneLine').setAttribute('width',Math.max(2,x(lo)-x(hi)));
       $('label').textContent=label;$('label').hidden=!label;
     }
     requestAnimationFrame(frame);
@@ -554,9 +588,9 @@ button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px so
     set ontoggle(f){onToggle=f;},
     /** A real sample from the machine: position and limits as fractions of the rail. */
     real(position,lo,hi,text){real={position,lo,hi,at:performance.now()};label=text||'';},
-    /** An estimate for players who control another machine: speed is a fraction of maximum speed. */
-    simulate(lo,hi,speed,ms,text){sim={lo,hi,speed,until:performance.now()+ms};label=text||'';},
-    clear(){real=sim=null;},
+    /** Another machine to show while this player has none: a function that returns {p,lo,hi,label} or null. */
+    follow(f){follow=f;},
+    clear(){real=null;},
     get enabled(){return enabled;},
     set enabled(on){enabled=on;try{localStorage.setItem(KEY,on?'on':'off');}catch{}},
   };
@@ -604,11 +638,16 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <div id="incoming" hidden><p id="request"></p><div class="row"><button id="accept" class="primary">Accept</button><button id="deny">Decline</button></div></div>
 <div id="shared" hidden><b>Controls shared with you</b><select id="hosts" aria-label="Player"></select>
 <label>Speed<input id="hostPower" type="range" min="1" max="100" value="25"><output>25%</output></label>
-<div id="hostModes" class="grid"></div><button id="hostStop">Stop motion</button><p id="hostInfo"></p></div>
+<label>Pattern<select id="hostPattern"></select></label>
+<div class="row"><button id="hostPlay" class="primary">Start pattern</button><button id="hostStop">Stop motion</button></div>
+<label>Manual position<input id="hostSpot" type="range" min="0" max="100" value="0"><output>0%</output></label><p id="hostInfo"></p></div>
 <div id="viewer" hidden><p id="guestInfo"></p><video id="watch" hidden autoplay muted playsinline></video>
 <button id="pip" hidden>Picture-in-picture</button>
 <div id="remote" hidden><label>Speed<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
-<div id="guestModes" class="grid"></div><div class="row"><button id="hold">Hold to move</button><button id="pause">Stop motion</button></div></div>
+<label>Pattern<select id="guestPattern"></select></label>
+<div class="row"><button id="guestPlay" class="primary">Start pattern</button><button id="pause">Stop motion</button></div>
+<label>Manual position<input id="guestSpot" type="range" min="0" max="100" value="0"><output>0%</output></label>
+<button id="hold">Hold to move</button></div>
 <button id="leave">Leave</button></div><main><p id="state"></p><p id="operator" role="status" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 6a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 6 6Zm-5 5.4a5 4.4 0 0 1 10 0Z" fill="currentColor"/></svg>Operated by <b></b></p>
 <details id="settings" open><summary>Connection settings</summary>
 <div id="fields">
@@ -622,15 +661,15 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 </details><div class="row"><button id="connect">Connect</button><button id="arm" class="primary">Activate</button></div>
 <div class="row"><button id="take" hidden>Take over</button><button id="home" hidden>Calibrate</button></div>
 <p id="note">Test unloaded first. Keep the hardware emergency stop within reach.</p>
-<div class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
+<div id="own" hidden><div class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
 <p id="seen">No game action detected yet.</p>
+<label>Pattern<select id="pattern"><option value="">Simple Stroke</option></select></label>
 <label>Depth<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Stroke length<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Max speed<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
 <label>Stay active for<select id="minutes"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
 <button id="try">Test movement for 1 second</button>
-<label>Show OSSM overlay in the game<input id="overlay" type="checkbox"></label>
 <details id="sharing"><summary>Share controls</summary>
 <label>Who can control<select id="access"><option value="room">Everyone in the room</option><option value="friends">Friends only</option><option value="invited">Only the player I invite</option></select></label>
 <small>Applies to game actions and shared controls. Toys and the in-game fuck machine follow your item permissions in the game. Blocked players never have access.</small>
@@ -648,7 +687,8 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <div class="row"><button id="invite">Invite</button><button id="revoke" disabled>Revoke</button></div>
 <div id="verify" hidden><p>Ask the player to whisper the code back. Verify their member number.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"><button id="allow">Allow access</button></div></div>
 <video id="preview" autoplay muted playsinline hidden></video></div>
-<p id="share"></p></details></main>
+<p id="share"></p></details></div>
+<label>Show OSSM overlay in the game<input id="overlay" type="checkbox"></label></main>
 <form hidden><p id="log"></p><div class="row"><input maxlength="250" placeholder="Message"><button>Send</button></div></form>
 </section>
 <nav><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav>`;
@@ -723,11 +763,46 @@ for(const b of ui.querySelectorAll('[data-mode]')){
   };
 }
 for(const input of ui.querySelectorAll('[type=range]')){
+  if(['hostSpot','guestSpot'].includes(input.id))continue;
   if(['power','hostPower'].includes(input.id)){input.oninput=()=>input.nextElementSibling.textContent=input.value+'%';continue;}
   const show=()=>input.nextElementSibling.textContent=input.value+(input.id==='duration'?' s':'%');
-  show();input.oninput=()=>{show();halt('Limits changed. Activate again.');};
+  show();input.oninput=()=>{
+    show();
+    if(input.id==='duration')return;
+    // The stroke never goes past the depth
+    if(value('length')>value('depth')){$('#length').value=$('#depth').value;$('#length').nextElementSibling.textContent=$('#length').value+'%';}
+    if(armed)transmit({type:'limits',depth:value('depth'),stroke:value('length'),max:value('speed')});
+  };
 }
-let machineState='Offline',operator=null,requested=0;
+let machineState='Offline',operator=null,requested=0,patternList=[],canManual=false,live=null,manualAt=-Infinity;
+/** Fills a pattern list, keeping the choice when it is still there. */
+function fillPatterns(select,list,chosen){
+  if(!Array.isArray(list))return;
+  const key=JSON.stringify(list);
+  if(select.dataset.list!==key){
+    const old=select.value;select.dataset.list=key;
+    select.replaceChildren(...list.filter(p=>Number.isInteger(p?.idx)&&typeof p.name==='string').map(p=>new Option(p.name.slice(0,40),p.idx)));
+    if(list.some(p=>String(p.idx)===old))select.value=old;
+  }
+  if(chosen!==undefined&&document.activeElement!==select&&ui.activeElement!==select&&list.some(p=>p.idx===chosen))select.value=String(chosen);
+}
+const chosenPattern=()=>Number.isInteger(Number($('#pattern').value))&&$('#pattern').value!==''?Number($('#pattern').value):undefined;
+/** A manual position from this player or someone allowed: 0 shallowest, 1 deepest within the stroke. */
+function manualMove(position,power,who){
+  if(!armed||!socket||!canManual||!Number.isFinite(position)||position<0||position>1||!Number.isInteger(power)||power<1||power>100)return;
+  manualAt=now();
+  transmit({type:'move',position,speed:Math.max(1,Math.round(power/100*value('speed')))});
+  seen((who?'Manual control by #'+who:'Manual')+' · '+Math.round(position*100)+'%');
+}
+/** A pattern chosen by someone allowed to control. */
+function remoteStop(id){
+  delete pulses.guest;delete pulses.manual;manualAt=-Infinity;seen('#'+id+' stopped motion');
+}
+function remotePattern(id,idx){
+  if(!patternList.some(p=>p.idx===idx))return;
+  $('#pattern').value=String(idx);
+  seen('#'+id+' chose pattern '+patternList.find(p=>p.idx===idx).name);
+}
 const OPERATORS={you:'You',free:'Nobody',m5:'M5 remote',ble:'Bluetooth remote',viewer:'Live viewer (ossm.local)',ost:'OSSM Streaming Tools',app:'Another app',unknown:'Unknown'};
 function transmit(data){
   if(socket)try{socket.command({...data,time:Date.now()});}catch{socket.close();}
@@ -752,7 +827,12 @@ function connect(take){
   catch(e){$('#settings').open=true;return note(e.message);}
   machineState='Connecting…';
   socket=connectMachine(credentials,take,m=>{
-    if('motion' in m)return overlay.real(m.motion,(value('depth')-value('length'))/100,value('depth')/100,'Your OSSM · live');
+    if('motion' in m){
+      live={depth:m.depth,stroke:m.stroke};
+      machineMotion({position:m.motion,depth:m.depth,stroke:m.stroke});
+      return overlay.real(m.motion,m.depth-m.stroke,m.depth,'Your OSSM · live'+(m.manual?' · manual':''));
+    }
+    if(m.patterns){patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,m.pattern);canManual=m.manual;return;}
     if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
     machineState=m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
   },disconnect);
@@ -775,6 +855,14 @@ function allowed(id){
 }
 /** A move from a guest or another player: one of the active modes, or a short one without a mode. */
 function remoteMove(id,m){
+  if(m.play===true){
+    if(!Number.isInteger(m.power)||m.power<1||m.power>100)return;
+    if(Number.isInteger(m.pattern)&&String(m.pattern)!==$('#pattern').value)remotePattern(id,m.pattern);
+    if(!pulses.guest||pulses.guest.factor!==m.power/100)seen('#'+id+' plays at '+m.power+'%'+(armed?' · moving':' · click Activate first'));
+    manualAt=-Infinity;pulse('guest',m.power/100,4500);return;
+  }
+  if(Number.isInteger(m.pattern))return remotePattern(id,m.pattern);
+  if(Number.isFinite(m.move))return manualMove(m.move,m.power,id);
   if(!Number.isInteger(m.power)||m.power<1||m.power>100||m.mode!==undefined&&!modes.has(m.mode))return;
   if(now()<(nextMove.get(id)??0))return;
   nextMove.set(id,now()+400);
@@ -785,7 +873,7 @@ function remoteMove(id,m){
 function announce(time){
   for(const id of told.keys())if(!present(id))told.delete(id);
   if(time-lastTold<250||!room())return;
-  const offer=JSON.stringify({modes:[...modes],active:!!armed,limits:limitsFor()});
+  const offer=JSON.stringify({modes:[...modes],active:!!armed,limits:limitsFor(),patterns:patternList,pattern:chosenPattern(),manual:canManual});
   for(const {MemberNumber:id} of game.people){
     if(id===game.me)continue;
     const want=sharing&&allowed(id)?offer:undefined;
@@ -795,20 +883,10 @@ function announce(time){
     return;
   }
 }
-function limitsFor(speed){return {depth:value('depth'),stroke:value('length'),max:value('speed'),duration:value('duration'),...(speed===undefined?{}:{speed})};}
-/** Animates the overlay for a machine of another player. */
-function preview(l,power,ms,text){
-  if(!l||![l.depth,l.stroke,l.max].every(n=>Number.isFinite(n)&&n>=0&&n<=100))return;
-  overlay.simulate((l.depth-l.stroke)/100,l.depth/100,power/100*l.max/100,ms,text);
-}
-function modeButtons(box,list,send){
-  if(box.dataset.list===String(list))return;
-  box.dataset.list=String(list);
-  box.replaceChildren(...[undefined,...list].map(mode=>{
-    const b=document.createElement('button');
-    b.textContent=mode?MODES[mode]:'Move for 1 second';b.onclick=()=>send(mode);
-    return b;
-  }));
+function limitsFor(speed){
+  // What the machine really uses, once it reports that
+  const depth=live?Math.round(live.depth*100):value('depth'),stroke=live?Math.round(live.stroke*100):value('length');
+  return {depth,stroke,max:value('speed'),duration:value('duration'),...(speed===undefined?{}:{speed})};
 }
 function showShares(){
   const list=$('#hosts'),old=list.value;
@@ -819,20 +897,53 @@ function showShares(){
   }
   const s=shares.get(Number(list.value));
   if(!s)return;
-  modeButtons($('#hostModes'),s.modes,mode=>command({power:value('hostPower'),mode}));
+  fillPatterns($('#hostPattern'),s.patterns,s.pattern);
+  $('#hostPattern').parentElement.hidden=!s.patterns.length;$('#hostSpot').parentElement.hidden=!s.manual;
   $('#hostInfo').textContent=s.active?'Active. Your clicks move their machine.':'Waiting for this player to select Activate.';
 }
 function command(body){
   const id=Number($('#hosts').value),s=shares.get(id);
   if(!s)return;
   relay({id,key:s.key},'cmd',JSON.stringify(body));
-  if(body.stop)overlay.clear();else if(s.active)preview(s.limits,body.power,body.mode?(s.limits?.duration??2)*1000:1000,'OSSM of #'+id+' · estimate');
+
 }
 $('#hosts').onchange=showShares;
 $('#overlay').checked=overlay.enabled;
+// Players who control someone else's machine see its real position, a moment later
+overlay.follow(()=>{
+  const host=Number($('#hosts').value),id=session?.guest?session.id:shares.has(host)?host:null,v=id&&trackAt(id);
+  return v?{p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of #'+id+' · live'}:null;
+});
 $('#overlay').onchange=()=>overlay.enabled=$('#overlay').checked;
 overlay.ontoggle=on=>$('#overlay').checked=on;
-$('#hostStop').onclick=()=>command({stop:true});
+$('#hostStop').onclick=()=>{hostPlaying=false;command({stop:true});};
+// A pattern keeps playing while the player who started it is still there
+let hostPlaying=false,hostAlive=0,guestPlaying=false,guestAlive=0;
+const hostPlay=()=>{hostAlive=now();command({play:true,power:value('hostPower'),pattern:Number($('#hostPattern').value)||0});};
+const guestPlay=()=>{guestAlive=now();guestSend({play:true,power:value('power'),pattern:Number($('#guestPattern').value)||0,stamp:session?.stamp});};
+$('#hostPlay').onclick=()=>{hostPlaying=true;hostPlay();};
+$('#guestPlay').onclick=()=>{guestPlaying=true;guestPlay();};
+$('#hostPower').addEventListener('change',()=>{if(hostPlaying)hostPlay();});
+$('#power').addEventListener('change',()=>{if(guestPlaying)guestPlay();});
+$('#hostPattern').onchange=()=>hostPlaying?hostPlay():command({pattern:Number($('#hostPattern').value)});
+// Over the game server: at most four moves a second, plus the last one
+let hostSent=0,hostLater=null;
+$('#hostSpot').oninput=()=>{
+  const v=value('hostSpot');$('#hostSpot').nextElementSibling.textContent=v+'%';
+  clearTimeout(hostLater);
+  hostPlaying=false;
+  const go=()=>{hostSent=now();command({move:v/100,power:value('hostPower')});};
+  if(now()-hostSent>=250)go();else hostLater=setTimeout(go,250-(now()-hostSent));
+};
+$('#guestPattern').onchange=()=>guestPlaying?guestPlay():guestSend({pattern:Number($('#guestPattern').value),stamp:session?.stamp});
+let guestSent=0,guestLater=null;
+$('#guestSpot').oninput=()=>{
+  const v=value('guestSpot');$('#guestSpot').nextElementSibling.textContent=v+'%';
+  clearTimeout(guestLater);
+  guestPlaying=false;
+  const go=()=>{guestSent=now();guestSend({move:v/100,power:value('power'),stamp:session?.stamp});};
+  if(now()-guestSent>=60)go();else guestLater=setTimeout(go,60-(now()-guestSent));
+};
 $('#try').onclick=()=>{if(armed)pulse('test',1,1000);else note('Click Activate first.');};
 $('#shareRoom').onclick=()=>{
   if(sharing){sharing=false;return share('Sharing stopped.');}
@@ -875,7 +986,7 @@ function tick(){
   showShares();announce(time);
   if(session?.activeControl&&session.dc.readyState==='open'&&time>=session.refresh){
     session.refresh=time+350;
-    session.dc.send(JSON.stringify({stamp:time,modes:[...modes],limits:limitsFor(requested)}));
+    session.dc.send(JSON.stringify({stamp:time,modes:[...modes],limits:limitsFor(requested),patterns:patternList,pattern:chosenPattern(),manual:canManual}));
   }
   if(session&&(!present(session.id)||time>=session.until)){stop('Guest left or session expired');share('Session expired or guest left.');}
   if(armed&&armed<=time)halt('Time expired');
@@ -891,9 +1002,17 @@ function tick(){
     for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
 
   }
+  if(now()-manualAt<1500)strength=0;
   requested=Math.round(strength*value('speed'));
-  transmit({type:'tick',speed:requested});
+  transmit({type:'tick',speed:requested,pattern:chosenPattern()});
   $('#connect').textContent=socket?'Disconnect':'Connect';
+  $('#own').hidden=$('#arm').hidden=!socket;
+  if(hostPlaying&&(!shares.has(Number($('#hosts').value))))hostPlaying=false;
+  if(hostPlaying&&time-hostAlive>2000)hostPlay();
+  if(guestPlaying&&!session?.guest)guestPlaying=false;
+  if(guestPlaying&&time-guestAlive>1000)guestPlay();
+  $('#hostPlay').textContent=hostPlaying?'Playing · update':'Start pattern';$('#guestPlay').textContent=guestPlaying?'Playing · update':'Start pattern';
+  if(session&&!session.guest&&session.live&&session.dc?.readyState==='open'){const track=takeTrack('guest');if(track)session.dc.send(JSON.stringify({track}));}
   const op=$('#operator');op.hidden=!operator;
   if(operator){op.querySelector('b').textContent=OPERATORS[operator]??OPERATORS.app;op.className=operator==='you'?'you':['free','unknown'].includes(operator)?'':'other';}
   $('#home').hidden=!canHome;$('#shareRoom').textContent=sharing?'Stop sharing':'Start sharing';
@@ -945,12 +1064,16 @@ function receive(s,raw){
   if(!s.live)return;
   if(s.chat&&typeof m.text==='string')log('Guest · '+m.text.slice(0,250));
   if(!s.activeControl)return;
-  if(m.stop===true)return halt('Guest stopped motion',true);
+  if(m.stop===true)return remoteStop(s.id);
   if(m.release===true){delete pulses.manual;return;}
   if(!s.external&&Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900&&Number.isInteger(m.hold)&&m.hold>0&&m.hold<=100&&now()>=s.next){
     pulse('manual',m.hold/100,420);s.next=now()+100;return;
   }
-  if(Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900&&now()>=s.next)remoteMove(s.id,m);
+  const fresh=Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900;
+  if(fresh&&m.play===true)return remoteMove(s.id,m);
+  if(fresh&&Number.isInteger(m.pattern))return remotePattern(s.id,m.pattern);
+  if(fresh&&Number.isFinite(m.move)&&now()>=s.next){s.next=now()+50;return manualMove(m.move,m.power,s.id);}
+  if(fresh&&now()>=s.next)remoteMove(s.id,m);
 }
 let pending,lastProbe=-Infinity;
 function dismiss(){pending=null;$('#incoming').hidden=true;}
@@ -1026,25 +1149,26 @@ async function incoming(id,raw){
   if(kind==='probe'){
     if(now()-lastProbe<600)return;
     lastProbe=now();
-    relay({id,key},session||pending||armed?'busy':'available');
+    relay({id,key},session||pending?'busy':'available');
     return;
   }
   if(kind==='share'&&!game.blocked?.includes(id)){
     const offer=JSON.parse(body);
-    shares.set(id,{key,modes:knownModes(offer.modes),active:offer.active===true,limits:offer.limits});return showShares();
+    shares.set(id,{key,modes:knownModes(offer.modes),active:offer.active===true,limits:offer.limits,patterns:Array.isArray(offer.patterns)?offer.patterns.slice(0,40):[],pattern:offer.pattern,manual:offer.manual===true});return showShares();
   }
   if(kind==='unshare'){shares.delete(id);return showShares();}
   if(document.hidden)return;
   if(kind==='cmd'){
     if(!sharing||key!==shareKey||!allowed(id))return;
     const m=JSON.parse(body);
-    if(m.stop===true)return halt('#'+id+' stopped motion',true);
+    if(m.stop===true)return remoteStop(id);
     return remoteMove(id,m);
   }
-  if(kind==='invite'&&!session&&!pending&&!armed){
+  if(kind==='invite'&&!session&&!pending){
     pending={id,key,until:now()+90000};
     $('#request').textContent='Invitation to control the OSSM of #'+id+'. Adults only. Your IP address may be visible to the other player. Your camera and microphone stay off.';
-    $('#incoming').hidden=false;return;
+    $('#incoming').hidden=false;showPanel(true);$('section').scrollTop=0;
+    note('Invitation from #'+id+'. Accept or Decline at the top.');return;
   }
   if(kind==='end'&&pending?.key===key&&pending.id===id)return dismiss();
   const s=session;
@@ -1112,8 +1236,9 @@ $('#deny').onclick=()=>{if(pending)relay(pending,'end');dismiss();};
 $('#leave').onclick=()=>stop();
 function viewerMessage(s,m){
   if(Number.isFinite(m.stamp))s.stamp=m.stamp;
-  if(m.limits&&s.control&&m.limits.speed>0)preview({...m.limits,max:100},m.limits.speed,800,'OSSM of #'+s.id+' · estimate');
-  if(m.modes)modeButtons($('#guestModes'),knownModes(m.modes),mode=>guestSend({power:value('power'),mode,stamp:session?.stamp}));
+  if(m.track)trackAdd(s.id,m.track,250);
+  if(Array.isArray(m.patterns)){fillPatterns($('#guestPattern'),m.patterns.slice(0,40),m.pattern);$('#guestPattern').parentElement.hidden=!m.patterns.length;}
+  if(typeof m.manual==='boolean')$('#guestSpot').parentElement.hidden=!m.manual;
   if(m.ready===true&&!s.live){
     s.live=true;s.until=now()+1800000;s.chat=m.chat===true;s.control=m.control===true;
     $('#watch').hidden=$('#pip').hidden=m.camera===false;$('#remote').hidden=!s.control;$('form').hidden=!s.chat;
@@ -1121,7 +1246,7 @@ function viewerMessage(s,m){
   }
   if(s.chat&&typeof m.text==='string')log('Host · '+m.text.slice(0,250));
 }
-$('#pause').onclick=()=>guestSend({stop:true});
+$('#pause').onclick=()=>{guestPlaying=false;guestSend({stop:true});};
 
 $('#allow').onclick=async()=>{
   const s=session;
@@ -1328,9 +1453,92 @@ mod.hookFunction('ItemPropertiesCompress',0,(args,next)=>{
 });
 // This layer draws a vulva over the body.
 mod.hookFunction(FUCK_MACHINE,0,(args,next)=>{
-  const drawn=next(args),{L,CA,C}=args[0];
+  const {L,CA,C,Y}=args[0],offset=['Dildo','Pole'].includes(L)?machineOffset(C):null;
+  if(offset!==null){
+    const data=args[0].PersistentData?.();
+    if(data)data.DildoState=offset;
+    return {Y:Y+offset};
+  }
+  const drawn=next(args);
   return L==='Pussy'&&analMachine(CA,C.Appearance)?{...drawn,Opacity:0}:drawn;
 });
+// The game's own animation, but driven by a real OSSM. 32 is pulled out, -32 pushed in.
+// The deepest point (depth) is fully in; the stroke is how far it comes out, as a part of the depth.
+const FUCK_LENGTH=32,SAMPLE_MS=50,ROOM_MS=700,own={};
+const inGame=(position,depth)=>Math.min(FUCK_LENGTH,Math.max(-FUCK_LENGTH,-FUCK_LENGTH+2*FUCK_LENGTH*(depth-position)/Math.max(.01,depth)));
+function machineOffset(C){
+  const id=C?.MemberNumber,t=performance.now();
+  if(id===undefined)return null;
+  if(id===Player?.MemberNumber)return own.at&&t-own.at<1500?inGame(own.p,own.depth):null;
+  const v=trackAt(id);
+  return v?inGame(v.p,v.depth):null;
+}
+// Real positions of other players' machines, played back a moment later at the pace they were taken
+const tracks=new Map();
+const thousandth=n=>Number.isInteger(n)&&n>=0&&n<=1000?n/1000:undefined;
+function trackAdd(id,m,delay){
+  if(!m||!Array.isArray(m.p)||!m.p.length||m.p.length>40||!m.p.every(n=>thousandth(n)!==undefined))return;
+  const t=performance.now(),dt=Number.isInteger(m.dt)&&m.dt>=20&&m.dt<=200?m.dt:SAMPLE_MS,length=m.p.length*dt;
+  const track=tracks.get(id)??{q:[],end:0};
+  let start=Math.max(track.end,t+delay-length);
+  if(start>t+delay+1000)start=t+delay-length;
+  track.q=track.q.filter(x=>x.t>t-1000);
+  m.p.forEach((n,i)=>track.q.push({t:start+i*dt,p:n/1000}));
+  track.end=start+length;track.seen=t;
+  track.depth=thousandth(m.d)??track.depth??1;track.stroke=Math.min(thousandth(m.s)??track.stroke??1,track.depth);
+  tracks.set(id,track);
+}
+function trackAt(id){
+  const track=tracks.get(id),t=performance.now();
+  if(!track?.q.length)return null;
+  if(t-track.seen>8000){tracks.delete(id);return null;}
+  const q=track.q;let p=q.at(-1).p;
+  if(t<=q[0].t)p=q[0].p;
+  else for(let i=1;i<q.length;i++)if(q[i].t>=t){const a=q[i-1],b=q[i];p=a.p+(b.p-a.p)*(t-a.t)/Math.max(1,b.t-a.t);break;}
+  return {p,depth:track.depth,stroke:track.stroke};
+}
+mod.hookFunction('AssetsItemDevicesFuckMachineScriptDraw',0,(args,next)=>{
+  const C=args[0]?.C;
+  if(machineOffset(C)!==null){AnimationRequestRefreshRate(C,30);AnimationRequestDraw(C);}
+  return next(args);
+});
+/** The player's own machine: a real sample, position, depth and stroke as rail fractions. */
+function machineMotion(m){
+  Object.assign(own,{p:m.position,depth:m.depth,stroke:m.stroke,at:performance.now()});
+}
+// Samples at a steady pace, sent to the room in small batches and to a guest more often
+const outbox={room:[],guest:[]};
+let roomSent={text:'',at:0};
+setInterval(()=>{
+  if(!own.at||performance.now()-own.at>500)return;
+  const n=Math.round(own.p*1000);
+  for(const list of Object.values(outbox)){list.push(n);if(list.length>40)list.shift();}
+},SAMPLE_MS);
+/** The samples since the last call, for a guest. */
+function takeTrack(name){
+  const list=outbox[name];
+  if(!list.length)return null;
+  const track={p:list.splice(0),d:Math.round(own.depth*1000),s:Math.round(own.stroke*1000),dt:SAMPLE_MS};
+  return track;
+}
+setInterval(()=>{
+  const track=takeTrack('room'),t=performance.now();
+  if(!track||CurrentScreen!=='ChatRoom'||!ServerSocket?.connected||!(ChatRoomCharacter?.length>1))return;
+  // A machine standing still is told once, then every few seconds
+  const text=JSON.stringify(track),still=track.p.every(n=>n===track.p[0]);
+  const same=still&&JSON.stringify({...track,p:[track.p[0]]})===roomSent.text;
+  if(same&&t-roomSent.at<4000)return;
+  roomSent={text:JSON.stringify({...track,p:[track.p.at(-1)]}),at:t};
+  ServerSend('ChatRoomChat',{Type:'Hidden',Content:'BCOSSM3',Dictionary:[{Tag:'BCOSSM3',Text:still?roomSent.text:text}]});
+},ROOM_MS);
+ChatRoomRegisterMessageHandler({Description:'BC OSSM motion',Priority:-3,Callback(data,sender){
+  if(data.Type!=='Hidden'||data.Content!=='BCOSSM3')return false;
+  try{
+    const m=JSON.parse(data.Dictionary?.[0]?.Text);
+    if(sender?.MemberNumber!==Player.MemberNumber&&!game.blocked?.includes(sender.MemberNumber))trackAdd(sender.MemberNumber,m,ROOM_MS+400);
+  }catch{}
+  return true;
+}});
 /** Sets the fuck machine of a character to anal or vaginal and tells the room. */
 function setMachineZone(C,item,anal){
   if(!anal&&!vagina(C.Appearance))return;

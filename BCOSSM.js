@@ -364,7 +364,7 @@ function equipment(items){
 }
 
 function connectMachine({url,key,code},take,tell,onClose){
-    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false;
+    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null;
     const opened=Date.now();
     let last=opened,ping=0,closed=false;
     const send=m=>{if(crypto&&ws.readyState===1)ws.send(crypto.encrypt(JSON.stringify(m)));};
@@ -442,6 +442,7 @@ function connectMachine({url,key,code},take,tell,onClose){
         if(msg.type==='hello'){
           pattern=msg.patterns.find(p=>p.name==='Simple Stroke')?.idx;
           none=msg.patterns.find(p=>p.name==='None')?.idx;
+          if(Number.isFinite(msg.minPosition)&&msg.maxPosition>msg.minPosition)rail=[msg.minPosition,msg.maxPosition];
           if(!Number.isInteger(pattern)||!msg.features.includes('machine'))return finish('Unsupported firmware');
           send({type:'auth',code,take});
         }
@@ -450,6 +451,7 @@ function connectMachine({url,key,code},take,tell,onClose){
           if(!msg.ok)return finish('Control unavailable: '+msg.reason);
           auth=true;seen=Date.now();
         }
+        if(msg.type==='motion'&&rail&&Number.isFinite(msg.position))tell({motion:(msg.position-rail[0])/(rail[1]-rail[0])});
         if(msg.type==='machine'){
           machine=msg;seen=Date.now();
           if(home){
@@ -469,6 +471,97 @@ function connectMachine({url,key,code},take,tell,onClose){
     };
       return {command,close:()=>finish()};
 }
+
+/** Transparent overlay over the game that shows the OSSM rail and where the rod is right now. */
+const overlay=(()=>{
+  const RAIL_MM=180,MAX_MM_S=600,KEY='bcossm.v4.overlay';
+  const box=document.createElement('div');
+  box.id='bcossm-overlay';document.body.append(box);
+  const root=box.attachShadow({mode:'closed'});
+  root.innerHTML=`<style>
+:host{all:initial;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(560px,70vw);z-index:2147483646;pointer-events:none;font:12px system-ui}
+svg{width:100%;height:auto;display:block;filter:drop-shadow(0 4px 10px #0009)}
+p{margin:0;text-align:center;color:#e9ddff;text-shadow:0 1px 3px #000}
+nav{position:absolute;top:0;left:0;display:flex;gap:4px;pointer-events:auto;opacity:.35;transition:opacity .2s}:host(:hover) nav,nav:hover{opacity:1}
+button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px solid #9b6bff;border-radius:6px;width:24px;height:24px;text-align:center;line-height:22px;font:14px system-ui}
+#grip{cursor:grab;touch-action:none}#grip:active{cursor:grabbing}
+[hidden]{display:none!important}
+</style>
+<svg viewBox="0 0 1000 220" aria-hidden="true">
+<defs>
+<linearGradient id="rod" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f8"/><stop offset=".5" stop-color="#a9a9b5"/><stop offset="1" stop-color="#6d6d78"/></linearGradient>
+<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a77bff"/><stop offset="1" stop-color="#6b32d6"/></linearGradient>
+<linearGradient id="cap" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#55556a"/><stop offset=".5" stop-color="#d8d8e2"/><stop offset="1" stop-color="#55556a"/></linearGradient>
+</defs>
+<g id="ticks" stroke="#cfc6e6" stroke-width="3" opacity=".7"></g>
+<rect id="zone" y="40" height="100" rx="8" fill="#9b6bff" fill-opacity=".22" stroke="#b18cff" stroke-width="2.5" stroke-dasharray="7 7"/>
+<rect id="zoneLine" y="150" height="5" rx="2.5" fill="#b18cff"/>
+<rect id="rodBar" y="80" height="22" rx="10" fill="url(#rod)"/>
+<g id="tip"><path d="M-12 28 12 28 0 42Z" fill="#b18cff"/><rect x="-24" y="50" width="26" height="80" rx="7" fill="url(#cap)" stroke="#2c2c38" stroke-width="2"/>
+<path d="M-17 60v60M-11 60v60M-5 60v60" stroke="#30303c" stroke-width="2.5"/><rect x="2" y="70" width="14" height="42" rx="4" fill="#8f5cf0"/></g>
+<g transform="translate(840 0)"><rect x="-10" y="68" width="30" height="46" rx="6" fill="#3c3c4a"/>
+<rect x="0" y="30" width="125" height="122" rx="22" fill="url(#body)" stroke="#c7a8ff" stroke-width="2"/>
+<rect x="25" y="22" width="80" height="138" rx="18" fill="url(#body)" stroke="#d4bcff" stroke-width="2"/>
+<rect x="55" y="36" width="20" height="6" rx="3" fill="#5ef0c6"/>
+<path d="M50 70v45M60 70v45M70 70v45M80 70v45" stroke="#3a1680" stroke-width="5" stroke-linecap="round"/>
+<circle cx="15" cy="48" r="5" fill="#ddd"/><circle cx="110" cy="48" r="5" fill="#ddd"/><circle cx="15" cy="135" r="5" fill="#ddd"/><circle cx="110" cy="135" r="5" fill="#ddd"/></g>
+</svg><p id="label"></p><nav><button id="grip" title="Drag to move" aria-label="Move overlay">✥</button><button id="hide" title="Hide overlay" aria-label="Hide overlay">×</button></nav>`;
+  const $=q=>root.getElementById(q);
+  const START=820,END=90,LEN=START-END;
+  $('ticks').innerHTML=Array.from({length:21},(_,i)=>{const x=END+LEN*i/20;return `<line x1="${x}" x2="${x}" y1="170" y2="${i%5?182:188}"/>`;}).join('');
+  const PLACE='bcossm.v4.overlayPlace';
+  try{const at=JSON.parse(localStorage.getItem(PLACE));if(Number.isFinite(at?.x)&&Number.isFinite(at?.y))place(at.x,at.y);}catch{}
+  function place(left,top){
+    left=Math.min(Math.max(0,left),innerWidth-40);top=Math.min(Math.max(0,top),innerHeight-40);
+    Object.assign(box.style,{left:left+'px',top:top+'px',bottom:'auto',transform:'none'});
+    return {x:left,y:top};
+  }
+  $('grip').onpointerdown=e=>{
+    e.preventDefault();$('grip').setPointerCapture(e.pointerId);
+    const r=box.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+    let at=null;
+    $('grip').onpointermove=m=>{at=place(m.clientX-dx,m.clientY-dy);};
+    $('grip').onpointerup=()=>{$('grip').onpointermove=$('grip').onpointerup=null;if(at)try{localStorage.setItem(PLACE,JSON.stringify(at));}catch{}};
+  };
+  $('hide').onclick=()=>{api.enabled=false;onToggle?.(false);};
+  let onToggle=null;
+  const x=p=>START-LEN*Math.min(1,Math.max(0,p));
+  let enabled=true;try{enabled=localStorage.getItem(KEY)!=='off';}catch{}
+  let real=null,sim=null,label='',phase=0,last=performance.now();
+  function frame(time){
+    const dt=Math.min(.1,(time-last)/1000);last=time;
+    let p=null,lo=0,hi=0;
+    if(real&&time-real.at<1500){p=real.position;lo=real.lo;hi=real.hi;}
+    else if(sim&&sim.until>time){
+      lo=sim.lo;hi=sim.hi;
+      const mm=Math.max(1,(hi-lo)*RAIL_MM),v=MAX_MM_S*sim.speed;
+      if(v>0)phase+=dt*v/(2*mm);
+      p=lo+(hi-lo)*(1-Math.cos(phase*2*Math.PI))/2;
+    }
+    box.hidden=!enabled||p===null;
+    if(!box.hidden){
+      $('tip').setAttribute('transform',`translate(${x(p)} 0)`);
+      $('rodBar').setAttribute('x',x(p));$('rodBar').setAttribute('width',START+20-x(p));
+      $('zone').setAttribute('x',x(hi)-30);$('zone').setAttribute('width',Math.max(0,x(lo)-x(hi)+60));
+      $('zoneLine').setAttribute('x',x(hi)-30);$('zoneLine').setAttribute('width',Math.max(0,x(lo)-x(hi)+60));
+      $('label').textContent=label;$('label').hidden=!label;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  const api={
+    /** Called when the overlay hides itself, so the panel can follow. */
+    set ontoggle(f){onToggle=f;},
+    /** A real sample from the machine: position and limits as fractions of the rail. */
+    real(position,lo,hi,text){real={position,lo,hi,at:performance.now()};label=text||'';},
+    /** An estimate for players who control another machine: speed is a fraction of maximum speed. */
+    simulate(lo,hi,speed,ms,text){sim={lo,hi,speed,until:performance.now()+ms};label=text||'';},
+    clear(){real=sim=null;},
+    get enabled(){return enabled;},
+    set enabled(on){enabled=on;try{localStorage.setItem(KEY,on?'on':'off');}catch{}},
+  };
+  return api;
+})();
 
 const isIPv4=s=>s.split('.').length===4&&s.split('.').every(x=>Number(x)<=255&&String(Number(x))===x&&Number(x)>=0);
 function validate(data){
@@ -537,8 +630,7 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <label>Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
 <label>Stay active for<select id="minutes"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
 <button id="try">Test movement for 1 second</button>
-<label>In-game fuck machine<select id="position"><option value="auto">Vaginal, or anal without a vagina</option><option value="anal">Anal</option></select></label>
-<small>Escape stops motion and sharing.</small>
+<label>Show OSSM overlay in the game<input id="overlay" type="checkbox"></label>
 <details id="sharing"><summary>Share controls</summary>
 <label>Who can control<select id="access"><option value="room">Everyone in the room</option><option value="friends">Friends only</option><option value="invited">Only the player I invite</option></select></label>
 <small>Applies to game actions and shared controls. Toys and the in-game fuck machine follow your item permissions in the game. Blocked players never have access.</small>
@@ -635,7 +727,7 @@ for(const input of ui.querySelectorAll('[type=range]')){
   const show=()=>input.nextElementSibling.textContent=input.value+(input.id==='duration'?' s':'%');
   show();input.oninput=()=>{show();halt('Limits changed. Activate again.');};
 }
-let machineState='Offline',operator=null;
+let machineState='Offline',operator=null,requested=0;
 const OPERATORS={you:'You',free:'Nobody',m5:'M5 remote',ble:'Bluetooth remote',viewer:'Live viewer (ossm.local)',ost:'OSSM Streaming Tools',app:'Another app',unknown:'Unknown'};
 function transmit(data){
   if(socket)try{socket.command({...data,time:Date.now()});}catch{socket.close();}
@@ -660,6 +752,7 @@ function connect(take){
   catch(e){$('#settings').open=true;return note(e.message);}
   machineState='Connecting…';
   socket=connectMachine(credentials,take,m=>{
+    if('motion' in m)return overlay.real(m.motion,(value('depth')-value('length'))/100,value('depth')/100,'Your OSSM · live');
     if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
     machineState=m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
   },disconnect);
@@ -692,7 +785,7 @@ function remoteMove(id,m){
 function announce(time){
   for(const id of told.keys())if(!present(id))told.delete(id);
   if(time-lastTold<250||!room())return;
-  const offer=JSON.stringify({modes:[...modes],active:!!armed});
+  const offer=JSON.stringify({modes:[...modes],active:!!armed,limits:limitsFor()});
   for(const {MemberNumber:id} of game.people){
     if(id===game.me)continue;
     const want=sharing&&allowed(id)?offer:undefined;
@@ -701,6 +794,12 @@ function announce(time){
     lastTold=time;relay({id,key:shareKey},want?'share':'unshare',want);
     return;
   }
+}
+function limitsFor(speed){return {depth:value('depth'),stroke:value('length'),max:value('speed'),duration:value('duration'),...(speed===undefined?{}:{speed})};}
+/** Animates the overlay for a machine of another player. */
+function preview(l,power,ms,text){
+  if(!l||![l.depth,l.stroke,l.max].every(n=>Number.isFinite(n)&&n>=0&&n<=100))return;
+  overlay.simulate((l.depth-l.stroke)/100,l.depth/100,power/100*l.max/100,ms,text);
 }
 function modeButtons(box,list,send){
   if(box.dataset.list===String(list))return;
@@ -725,9 +824,14 @@ function showShares(){
 }
 function command(body){
   const id=Number($('#hosts').value),s=shares.get(id);
-  if(s)relay({id,key:s.key},'cmd',JSON.stringify(body));
+  if(!s)return;
+  relay({id,key:s.key},'cmd',JSON.stringify(body));
+  if(body.stop)overlay.clear();else if(s.active)preview(s.limits,body.power,body.mode?(s.limits?.duration??2)*1000:1000,'OSSM of #'+id+' · estimate');
 }
 $('#hosts').onchange=showShares;
+$('#overlay').checked=overlay.enabled;
+$('#overlay').onchange=()=>overlay.enabled=$('#overlay').checked;
+overlay.ontoggle=on=>$('#overlay').checked=on;
 $('#hostStop').onclick=()=>command({stop:true});
 $('#try').onclick=()=>{if(armed)pulse('test',1,1000);else note('Click Activate first.');};
 $('#shareRoom').onclick=()=>{
@@ -771,7 +875,7 @@ function tick(){
   showShares();announce(time);
   if(session?.activeControl&&session.dc.readyState==='open'&&time>=session.refresh){
     session.refresh=time+350;
-    session.dc.send(JSON.stringify({stamp:time,modes:[...modes]}));
+    session.dc.send(JSON.stringify({stamp:time,modes:[...modes],limits:limitsFor(requested)}));
   }
   if(session&&(!present(session.id)||time>=session.until)){stop('Guest left or session expired');share('Session expired or guest left.');}
   if(armed&&armed<=time)halt('Time expired');
@@ -787,7 +891,8 @@ function tick(){
     for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
 
   }
-  transmit({type:'tick',speed:Math.round(strength*value('speed'))});
+  requested=Math.round(strength*value('speed'));
+  transmit({type:'tick',speed:requested});
   $('#connect').textContent=socket?'Disconnect':'Connect';
   const op=$('#operator');op.hidden=!operator;
   if(operator){op.querySelector('b').textContent=OPERATORS[operator]??OPERATORS.app;op.className=operator==='you'?'you':['free','unknown'].includes(operator)?'':'other';}
@@ -926,7 +1031,7 @@ async function incoming(id,raw){
   }
   if(kind==='share'&&!game.blocked?.includes(id)){
     const offer=JSON.parse(body);
-    shares.set(id,{key,modes:knownModes(offer.modes),active:offer.active===true});return showShares();
+    shares.set(id,{key,modes:knownModes(offer.modes),active:offer.active===true,limits:offer.limits});return showShares();
   }
   if(kind==='unshare'){shares.delete(id);return showShares();}
   if(document.hidden)return;
@@ -1007,6 +1112,7 @@ $('#deny').onclick=()=>{if(pending)relay(pending,'end');dismiss();};
 $('#leave').onclick=()=>stop();
 function viewerMessage(s,m){
   if(Number.isFinite(m.stamp))s.stamp=m.stamp;
+  if(m.limits&&s.control&&m.limits.speed>0)preview({...m.limits,max:100},m.limits.speed,800,'OSSM of #'+s.id+' · estimate');
   if(m.modes)modeButtons($('#guestModes'),knownModes(m.modes),mode=>guestSend({power:value('power'),mode,stamp:session?.stamp}));
   if(m.ready===true&&!s.live){
     s.live=true;s.until=now()+1800000;s.chat=m.chat===true;s.control=m.control===true;
@@ -1203,19 +1309,18 @@ PreferenceRegisterExtensionSetting({
 });
 
 // The in-game Fuck Machine item only fits a vagina. With the add-on it can also be placed anally, on every body.
-let machineAnal=false;
 const FUCK_MACHINE='AssetsItemDevicesFuckMachineBeforeDraw';
 const ANAL_NEEDS=['AccessButt','ButtEmpty','CanBaseLower','NotKneeling'];
+const SELECTOR=[1385,900,475,64];
 mod.hookFunction('InventoryDisallow',0,(args,next)=>{
   const [C,asset,needs]=args;
-  if(asset?.Name!=='FuckMachine'||needs&&needs!==asset.Prerequisite||!machineAnal&&vagina(C.Appearance))return next(args);
+  if(asset?.Name!=='FuckMachine'||needs&&needs!==asset.Prerequisite)return next(args);
+  const worn=C.Appearance?.find(i=>i.Asset?.Name==='FuckMachine');
+  if(vagina(C.Appearance??[])&&worn?.Property?.BCOSSM!=='anal')return next(args);
   return next([C,asset,ANAL_NEEDS,...args.slice(3)]);
 });
-mod.hookFunction('InventoryWear',0,(args,next)=>{
-  const item=next(args);
-  if(item&&args[1]==='FuckMachine'&&machineAnal)item.Property={...item.Property,BCOSSM:'anal'};
-  return item;
-});
+// The item is female only, which hides it in rooms for men only.
+mod.hookFunction('CharacterAppearanceGenderAllowed',0,(args,next)=>args[0]?.Name==='FuckMachine'&&args[0].Group?.Name==='ItemDevices'||next(args));
 // The game only sends properties it knows. Others without the add-on ignore this one.
 mod.hookFunction('ItemPropertiesCompress',0,(args,next)=>{
   const sent=next(args),item=args[0];
@@ -1226,13 +1331,31 @@ mod.hookFunction(FUCK_MACHINE,0,(args,next)=>{
   const drawn=next(args),{L,CA,C}=args[0];
   return L==='Pussy'&&analMachine(CA,C.Appearance)?{...drawn,Opacity:0}:drawn;
 });
-$('#position').onchange=()=>{
-  machineAnal=$('#position').value==='anal';
-  const item=Player.Appearance.find(i=>i.Asset.Name==='FuckMachine');
-  if(!item)return;
-  item.Property={...item.Property,BCOSSM:machineAnal?'anal':undefined};
-  CharacterRefresh(Player,false);
-  if(inside())ChatRoomCharacterItemUpdate(Player,'ItemDevices');
-};
+/** Sets the fuck machine of a character to anal or vaginal and tells the room. */
+function setMachineZone(C,item,anal){
+  if(!anal&&!vagina(C.Appearance))return;
+  item.Property={...item.Property,BCOSSM:anal?'anal':undefined};
+  if(!anal)delete item.Property.BCOSSM;
+  CharacterRefresh(C,false);
+  if(CurrentScreen==='ChatRoom'&&ServerSocket?.connected)ChatRoomCharacterItemUpdate(C,'ItemDevices');
+}
+// A left and right selector in the item menu, like the game's own selectors.
+const machineItem=()=>DialogFocusItem?.Asset?.Name==='FuckMachine'&&!ExtendedItemSubscreen&&!ExtendedItemPermissionMode?DialogFocusItem:null;
+mod.hookFunction('InventoryItemDevicesFuckMachineDraw',0,(args,next)=>{
+  const result=next(args),item=machineItem(),C=CharacterGetCurrent?.();
+  if(item&&C){
+    DrawText('Position:',1255,SELECTOR[1]+SELECTOR[3]/2,'White','Gray');
+    DrawBackNextButton(...SELECTOR,analMachine(item,C.Appearance)?'Anal':'Vaginal','White','',()=>'Vaginal',()=>'Anal',!vagina(C.Appearance));
+  }
+  return result;
+});
+mod.hookFunction('InventoryItemDevicesFuckMachineClick',0,(args,next)=>{
+  const item=machineItem(),C=CharacterGetCurrent?.();
+  if(item&&C&&MouseIn(...SELECTOR)){
+    if(vagina(C.Appearance)&&(C.IsPlayer()||ServerChatRoomGetAllowItem?.(Player,C)!==false))setMachineZone(C,item,!analMachine(item,C.Appearance));
+    return;
+  }
+  return next(args);
+});
 
 })();

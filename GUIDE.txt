@@ -1,0 +1,21 @@
+BC OSSM 3.2.1 · Bondage Club R135
+
+BC OSSM mirrors supported interactions between your character and other players on a real OSSM Next Gen fuck machine. Only enable modes you want to use.
+
+Installation
+Use the FUSAM Addon Manager in Bondage Club. Once the catalog entry is published, select BC OSSM · Next Gen → Browser → stable. Reload the game. Open OSSM in the bottom right corner or choose Preferences → Extensions → BC OSSM.
+
+Connection
+Connect to the same Wi-Fi network as your Next Gen. Calibrate with the M5 while the full travel range is clear. Set limits on the machine, verify standstill and release control on the M5.
+Paste your M5 viewer link into Key or enter the local host, WebSocket key and six-digit device code separately. Select Apply and Connect. Allow local network access if prompted. The browser must permit a local WebSocket from an HTTPS page. The machine uses encrypted OSSM protocol v2.
+Only use trusted scripts. Never share your machine key, PIN or M5 viewer link. Optional encrypted storage uses a separate password and the game's local browser storage.
+
+Motion
+Test unloaded and keep the physical emergency stop within reach. In a room, select the modes and set depth, stroke length, maximum speed and duration. Stroke length cannot exceed depth.
+Fuck machine follows four intensity levels. Anal, Vaginal and Dick stroke respond to supported activities or item changes with timed pulses. The highest active speed applies. The game cannot distinguish every movement or contact, so timing is approximate.
+Selecting Activate allows movement for 60 seconds. An active in-game machine may start immediately. STOP or Escape stops control and ends sharing. Verify standstill yourself.
+
+Guest access
+For consenting adults only. Check the member number before inviting someone. Automatic detection checks only that player. Compatible players get an in-game invitation. After three seconds without a response the add-on whispers a guest link. If the link is too long or altered, copy the full invitation and share it privately.
+Guests without the add-on open the link, select Connect and whisper each reply part back separately. If needed, paste each original part into Apply reply. Guest links expire after five minutes. In-game invitations expire after 90 seconds.
+Verify the sender's member number before entering the six-digit guest code. Guest controls require separate authorization and activation. Revoke ends the session. Session codes contain network information. Share them privately. Direct WebRTC connections use Cloudflare STUN and may expose your IP address. Other participants may record shared content. Some networks block direct connections.

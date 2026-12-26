@@ -1,10 +1,10 @@
 (async function BCOSSM(){
 'use strict';
 if(!['https://bondage-europe.com','https://www.bondage-europe.com'].includes(location.origin)||!location.pathname.startsWith('/R135/BondageClub/'))return;
-if(typeof GameReadyState==='undefined')return alert('Open eerst Bondage Club R135.');
+if(typeof GameReadyState==='undefined')return alert('Open Bondage Club R135 first.');
 await GameReadyState.load;
 if(document.getElementById('bcossm'))return;
-bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'3.2.0'});
+bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'3.2.1'});
 
 // Byte helpers that work the same in Node and in the browser (no Buffer).
 
@@ -378,10 +378,10 @@ function connectMachine({url,key,code},tell,onClose){
     }
     const timer=setInterval(()=>{
       const now=Date.now();
-      if(!auth&&now-opened>8000)return finish('OSSM antwoordt niet');
-      if(now-last>850||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Verbinding of actietijd verlopen');
+      if(!auth&&now-opened>8000)return finish('OSSM is not responding');
+      if(now-last>850||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Connection or session timed out');
       if(auth&&now-ping>=450){send({type:'ping'});ping=now;}
-      tell({ready:!!ready(),state:auth?(machine?.homed?machine.state:'Kalibreer eerst met de M5'):'Verbinden…'});
+      tell({ready:!!ready(),state:auth?(machine?.homed?machine.state:'Calibrate with the M5 first'):'Connecting…'});
     },150);
     function command(m){
       if(closed)return;
@@ -392,15 +392,15 @@ function connectMachine({url,key,code},tell,onClose){
           if(auth&&deadline)send({type:'pause'});
           speed=0;started=false;deadline=0;return;
         }
-        if(Math.abs(now-m.time)>600||!Number.isFinite(m.time)||now-last>850)return finish('Verouderde opdracht');
+        if(Math.abs(now-m.time)>600||!Number.isFinite(m.time)||now-last>850)return finish('Expired command');
         last=now;
         if(m.type==='arm'){
           if(!ready()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth)
-            return finish('Controleer kalibratie, stilstand, diepte en slag.');
+            return finish('Check calibration, standstill, depth and stroke.');
           limits=m;deadline=now+60500;return;
         }
         if(m.type!=='tick'||!deadline)return;
-        if(now>=deadline||!Number.isInteger(m.speed)||m.speed<0||m.speed>limits.max)return finish('Ongeldige snelheid');
+        if(now>=deadline||!Number.isInteger(m.speed)||m.speed<0||m.speed>limits.max)return finish('Invalid speed');
         if(speed===m.speed)return;
         if(!m.speed){send({type:'pause'});started=false;}
         else if(!speed){
@@ -409,11 +409,11 @@ function connectMachine({url,key,code},tell,onClose){
           send({type:'play',pattern});
         }else send({type:'set',speed:m.speed/100});
         speed=m.speed;
-      }catch{finish('Ongeldige opdracht');}
+      }catch{finish('Invalid command');}
     }
-    try{ws=new WebSocket(url);}catch{return finish('WebSocket geblokkeerd. Controleer lokale netwerktoegang en het OSSM-adres.');}
+    try{ws=new WebSocket(url);}catch{return finish('WebSocket blocked. Check local network access and the OSSM address.');}
     ws.binaryType='arraybuffer';
-    ws.onclose=ws.onerror=()=>finish('Geen verbinding. Controleer wifi, lokale netwerktoegang en het apparaatadres.');
+    ws.onclose=ws.onerror=()=>finish('Connection failed. Check Wi-Fi, local network access and the device address.');
     ws.onmessage=e=>{
       if(closed)return;
       try{
@@ -425,22 +425,22 @@ function connectMachine({url,key,code},tell,onClose){
         const msg=JSON.parse(crypto.decrypt(e.data));
         if(msg.type==='hello'){
           pattern=msg.patterns.find(p=>p.name==='Simple Stroke')?.idx;
-          if(!Number.isInteger(pattern)||!msg.features.includes('machine'))return finish('Firmware niet ondersteund');
+          if(!Number.isInteger(pattern)||!msg.features.includes('machine'))return finish('Unsupported firmware');
           send({type:'auth',code,take:false});
         }
         if(msg.type==='auth'){
-          if(!msg.ok)return finish('Geen bediening: '+msg.reason);
+          if(!msg.ok)return finish('Control unavailable: '+msg.reason);
           auth=true;seen=Date.now();
         }
         if(msg.type==='machine'){
           machine=msg;seen=Date.now();
-          if(deadline&&(msg.fault||!msg.homed||(!msg.you&&msg.operator!=='free')))return finish('Machine niet meer beschikbaar');
+          if(deadline&&(msg.fault||!msg.homed||(!msg.you&&msg.operator!=='free')))return finish('Machine unavailable');
           if(speed&&msg.state==='active')started=true;
-          if(started&&speed&&['paused','ready'].includes(msg.state))return finish('Extern gestopt');
+          if(started&&speed&&['paused','ready'].includes(msg.state))return finish('Stopped externally');
         }
         if(msg.type==='control')auth=false;
-        if(msg.type==='control'||msg.type==='error')finish('Bediening gestopt: '+(msg.code||msg.state));
-      }catch{finish('Controleer de OSSM-sleutel en protocolversie');}
+        if(msg.type==='control'||msg.type==='error')finish('Control stopped: '+(msg.code||msg.state));
+      }catch{finish('Check the OSSM key and protocol version');}
     };
       return {command,close:()=>finish()};
 }
@@ -452,9 +452,9 @@ function validate(data){
   const local=isIPv4(name)?/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(name):
     /^[a-z0-9][a-z0-9-]*(?:\.local)?$/.test(name)&&/[a-z]/.test(name);
   if(!local||extra!==undefined||port!==undefined&&(!/^\d{1,5}$/.test(port)||+port<1||+port>65535))
-    throw Error('Vul een lokale hostnaam of lokaal IP in.');
-  if(typeof data.key!=='string'||!/^[-_A-Za-z0-9]{43}$/.test(data.key))throw Error('De sleutel moet 43 tekens bevatten.');
-  if(typeof data.code!=='string'||!/^\d{6}$/.test(data.code))throw Error('Vul zes cijfers in.');
+    throw Error('Enter a local hostname or IP address.');
+  if(typeof data.key!=='string'||!/^[-_A-Za-z0-9]{43}$/.test(data.key))throw Error('The key must contain 43 characters.');
+  if(typeof data.code!=='string'||!/^\d{6}$/.test(data.code))throw Error('Enter six digits.');
   return {host,url:'ws://'+host+'/ws',key:data.key,code:data.code};
 }
 
@@ -483,44 +483,44 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}#log{whit
 </style>
 <section hidden>
 <header><h3>OSSM · Next Gen</h3><button id="close">×</button></header>
-<div id="incoming" hidden><p id="request"></p><div class="row"><button id="accept" class="primary">Accepteren</button><button id="deny">Weigeren</button></div></div>
+<div id="incoming" hidden><p id="request"></p><div class="row"><button id="accept" class="primary">Accept</button><button id="deny">Decline</button></div></div>
 <div id="viewer" hidden><p id="guestInfo"></p><video id="watch" hidden autoplay muted playsinline></video>
-<button id="pip" hidden>Beeld-in-beeld</button>
-<div id="remote" hidden><label>Tempo<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
-<div class="row"><button id="pulse">Beweeg 1 seconde</button><button id="hold">Ingedrukt houden</button><button id="pause">Gaststop</button></div></div>
-<button id="leave">Verlaten</button></div><main><p id="state"></p>
-<details id="settings" open><summary>Verbinding instellen</summary>
+<button id="pip" hidden>Picture-in-picture</button>
+<div id="remote" hidden><label>Speed<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
+<div class="row"><button id="pulse">Move for 1 second</button><button id="hold">Hold to move</button><button id="pause">Stop motion</button></div></div>
+<button id="leave">Leave</button></div><main><p id="state"></p>
+<details id="settings" open><summary>Connection settings</summary>
 <div id="fields">
-<label>Host of IP<input id="address" value="ossm.local" autocomplete="off"></label>
-<label>Sleutel<input id="secret" type="password" placeholder="Sleutel of M5-link" autocomplete="new-password"></label>
-<label>Code<input id="pin" type="password" placeholder="6 cijfers" maxlength="6" autocomplete="new-password"></label>
-<label>Versleuteld bewaren<input id="remember" type="checkbox"></label>
-<label id="password" hidden>Wachtwoord<input id="pass" type="password" autocomplete="new-password" placeholder="Min. 10 tekens"></label>
-<div class="row"><button id="unlock" class="primary" hidden>Ontgrendelen</button><button id="apply">Toepassen</button><button id="forget">Vergeten</button></div>
+<label>Host or IP<input id="address" value="ossm.local" autocomplete="off"></label>
+<label>Key<input id="secret" type="password" placeholder="Key or M5 link" autocomplete="new-password"></label>
+<label>Code<input id="pin" type="password" placeholder="6 digits" maxlength="6" autocomplete="new-password"></label>
+<label>Save encrypted<input id="remember" type="checkbox"></label>
+<label id="password" hidden>Password<input id="pass" type="password" autocomplete="new-password" placeholder="At least 10 characters"></label>
+<div class="row"><button id="unlock" class="primary" hidden>Unlock</button><button id="apply">Apply</button><button id="forget">Forget</button></div>
 </div>
-</details><div class="row"><button id="connect">Verbinden</button><button id="arm" class="primary">Activeren</button></div>
-<p id="note">Test eerst onbelast. Houd de fysieke noodstop bereikbaar.</p>
-<div class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anaal</button><button data-mode="vaginal">Vaginaal</button><button data-mode="dick">Dick stroke</button></div>
-<label>Diepte<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
-<label>Slaglengte<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
-<label>Max. snelheid<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
-<label>Actieduur<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
-<small>Actief tot 60 s. Escape stopt beweging en delen.</small>
-<details id="sharing"><summary>Webcam delen</summary>
-<p>Kies de speler. Zonder antwoord van de add-on krijgt die na drie seconden een privégastlink met netwerkgegevens. De camera start pas na jouw goedkeuring. Geen geluid. De gast kan beelden opnemen en je IP-adres zien.</p>
+</details><div class="row"><button id="connect">Connect</button><button id="arm" class="primary">Activate</button></div>
+<p id="note">Test unloaded first. Keep the hardware emergency stop within reach.</p>
+<div class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
+<label>Depth<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
+<label>Stroke length<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
+<label>Max speed<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
+<label>Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
+<small>Active for up to 60 s. Escape stops motion and sharing.</small>
+<details id="sharing"><summary>Share camera</summary>
+<p>Select a player. If their add-on does not reply in three seconds, they get a private link containing network details. You approve video before it starts. No audio. Guests can record video and see your IP address.</p>
 <select id="who"></select>
-<select id="route" aria-label="Gasttoegang"><option value="auto" selected>Automatisch herkennen</option><option value="internal">In het spel · met add-on</option><option value="external">Gastpagina · zonder add-on</option></select>
-<div id="webAddress" hidden><input id="page" placeholder="Optioneel · https://…/Gast.html"><small>Leeg laten voor de standaard gastpagina. Via de code wissel je netwerkgegevens uit. Gebruik alleen een vertrouwde gastpagina.</small></div>
-<div id="exchange" hidden><input id="ticket" readonly aria-label="Gastuitnodiging"><button id="copyTicket">Kopieer uitnodiging</button>
-<p>De gast fluistert het antwoord terug. Je kunt het ook hier plakken, één deel per keer.</p>
-<input id="reply" placeholder="BCA1.…"><button id="submitReply">Antwoord verwerken</button></div>
-<label>Chat toestaan<input id="chat" type="checkbox"></label>
-<label>Bediening toestaan<input id="control" type="checkbox"></label>
-<div class="row"><button id="invite">Uitnodigen</button><button id="revoke" disabled>Intrekken</button></div>
+<select id="route" aria-label="Guest access"><option value="auto" selected>Detect automatically</option><option value="internal">In game · with add-on</option><option value="external">Guest page · without add-on</option></select>
+<div id="webAddress" hidden><input id="page" placeholder="Optional · https://…/Gast.html"><small>Leave blank for the default guest page. The code exchanges network details. Only use a trusted page.</small></div>
+<div id="exchange" hidden><input id="ticket" readonly aria-label="Guest invitation"><button id="copyTicket">Copy invitation</button>
+<p>The guest replies by whisper. You can also paste the reply here, one part at a time.</p>
+<input id="reply" placeholder="BCA1.…"><button id="submitReply">Apply reply</button></div>
+<label>Allow chat<input id="chat" type="checkbox"></label>
+<label>Allow control<input id="control" type="checkbox"></label>
+<div class="row"><button id="invite">Invite</button><button id="revoke" disabled>Revoke</button></div>
 <p id="share"></p>
-<div id="verify" hidden><p>Vraag deze speler de code terug te fluisteren. Controleer het lidnummer.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 cijfers"><button id="allow">Camera aan</button></div></div>
+<div id="verify" hidden><p>Ask the player to whisper the code back. Verify their member number.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"><button id="allow">Start camera</button></div></div>
 <video id="preview" autoplay muted playsinline hidden></video></details></main>
-<form hidden><p id="log"></p><div class="row"><input maxlength="250" placeholder="Bericht"><button>Verstuur</button></div></form>
+<form hidden><p id="log"></p><div class="row"><input maxlength="250" placeholder="Message"><button>Send</button></div></form>
 </section>
 <nav><button id="open">OSSM</button><button id="stop">STOP</button></nav>`;
 const $=q=>ui.querySelector(q), modes=new Set(), now=()=>performance.now();
@@ -540,7 +540,7 @@ function clearInputs(){
 function configured(data){
   credentials=validate(data);clearInputs();
   $('#address').value=credentials.host;$('#settings').open=false;
-  note('Ingesteld voor '+credentials.host+'. Klik op Verbinden.');
+  note('Configured for '+credentials.host+'. Click Connect.');
 }
 $('#secret').oninput=()=>{
   const text=$('#secret').value.trim();
@@ -549,7 +549,7 @@ $('#secret').oninput=()=>{
     const url=new URL(text),values=new URLSearchParams(url.hash.slice(1));
     if(!values.has('key'))throw Error();
     $('#address').value=url.host;$('#secret').value=values.get('key');$('#pin').value=values.get('code')||'';
-  }catch{note('Controleer de viewerlink.');}
+  }catch{note('Check the viewer link.');}
 };
 $('#remember').onchange=()=>$('#password').hidden=!$('#remember').checked&&$('#unlock').hidden;
 const vaultName='bcossm.v3.encrypted';
@@ -558,15 +558,15 @@ function readVault(){
 }
 {
   const machine=readVault();
-  if(machine){$('#unlock').hidden=$('#password').hidden=false;note('Voer je eigen wachtwoord in en kies Ontgrendelen.');}
+  if(machine){$('#unlock').hidden=$('#password').hidden=false;note('Enter your password and select Unlock.');}
 }
 $('#apply').onclick=async()=>{
-  if(socket)return note('Ontkoppel eerst.');
+  if(socket)return note('Disconnect first.');
   try{
     const data=validate({host:$('#address').value,key:$('#secret').value.trim(),code:$('#pin').value});
     if($('#remember').checked){
       const pass=$('#pass').value;
-      if(pass.length<10)return note('Kies voor bewaren een apart wachtwoord van minimaal 10 tekens.');
+      if(pass.length<10)return note('Use a separate password of at least 10 characters to save.');
       const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
       const key=await vault(pass,salt);
       const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes.encode(JSON.stringify(data)));
@@ -579,36 +579,36 @@ $('#apply').onclick=async()=>{
   }catch(e){note(e.message);}
 };
 $('#unlock').onclick=async()=>{
-  if(socket)return note('Ontkoppel eerst.');
+  if(socket)return note('Disconnect first.');
   try{
     const m=readVault();
     const key=await vault($('#pass').value,new Uint8Array(m.salt));
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(m.iv)},key,new Uint8Array(m.data));
     configured(JSON.parse(new TextDecoder().decode(plain)));
-  }catch{note('Ontgrendelen mislukt. Controleer je wachtwoord.');}
+  }catch{note('Could not unlock. Check your password.');}
 };
 $('#forget').onclick=async()=>{
-  if(socket)return note('Ontkoppel eerst.');
+  if(socket)return note('Disconnect first.');
   credentials=null;clearInputs();$('#address').value='ossm.local';
   localStorage.removeItem(vaultName);$('#remember').checked=false;$('#unlock').hidden=$('#password').hidden=true;
-  note('Gegevens gewist.');
+  note('Settings deleted.');
 };
 const value=id=>Number($('#'+id).value);
 function halt(message,hard=false){
   const running=armed;armed=0;pulses={};if(running||hard)transmit({type:hard?'stop':'disarm'});note(message);
 }
-function stop(message='Gestopt'){
+function stop(message='Stopped'){
   halt(message,true);revoke();dismiss();
 }
 $('#stop').onclick=()=>stop();
 
 window.addEventListener('keydown',e=>{if(e.key==='Escape')stop();},true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop('Tabblad verborgen');});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop('Tab hidden');});
 window.addEventListener('pagehide',()=>{stop();socket?.close();});
 for(const b of ui.querySelectorAll('[data-mode]')){
   b.setAttribute('aria-pressed','false');
   b.onclick=()=>{
-    halt('Modi gewijzigd. Activeer opnieuw.');
+    halt('Modes changed. Activate again.');
     const key=b.dataset.mode;
     if(modes.has(key))modes.delete(key);else modes.add(key);
     b.setAttribute('aria-pressed',String(modes.has(key)));
@@ -617,7 +617,7 @@ for(const b of ui.querySelectorAll('[data-mode]')){
 for(const input of ui.querySelectorAll('[type=range]')){
   if(input.id==='power')continue;
   const show=()=>input.nextElementSibling.textContent=input.value+(input.id==='duration'?' s':'%');
-  show();input.oninput=()=>{show();halt('Grenzen gewijzigd. Activeer opnieuw.');};
+  show();input.oninput=()=>{show();halt('Limits changed. Activate again.');};
 }
 let machineState='Offline';
 function transmit(data){
@@ -629,7 +629,7 @@ function disconnect(){
 }
 $('#connect').onclick=()=>{
   if(socket){stop();socket?.close();return;}
-  if(!credentials){$('#settings').open=true;return note('Vul de gegevens in of ontgrendel je opgeslagen verbinding.');}
+  if(!credentials){$('#settings').open=true;return note('Enter your details or unlock your saved connection.');}
   connecting=true;
   socket=connectMachine(credentials,m=>{
     if(m.error){note(m.error);$('#settings').open=true;return;}
@@ -637,11 +637,11 @@ $('#connect').onclick=()=>{
   },disconnect);
 };
 $('#arm').onclick=()=>{
-  if(armed)return halt('Gepauzeerd');
-  if(!drive||!socket||!room()||document.hidden||(!modes.size&&!session?.activeControl))return note('Verbind, ga naar een kamer en kies een modus of gastbediening.');
-  if(value('length')>value('depth'))return note('Slaglengte mag niet groter zijn dan diepte.');
+  if(armed)return halt('Paused');
+  if(!drive||!socket||!room()||document.hidden||(!modes.size&&!session?.activeControl))return note('Connect, enter a room and select a mode or allow guest control.');
+  if(value('length')>value('depth'))return note('Stroke length cannot exceed depth.');
   transmit({type:'arm',depth:value('depth'),stroke:value('length'),max:value('speed')});
-  previous=game.items;armed=now()+60000;note('Actief. Spelacties kunnen nu beweging starten.');
+  previous=game.items;armed=now()+60000;note('Active. Game actions can now trigger movement.');
 };
 function pulse(key,factor,ms=value('duration')*1000){
   if(armed>now()&&(key==='guest'||key==='manual'||modes.has(key)))pulses[key]={factor,end:now()+ms};
@@ -657,13 +657,13 @@ function onGame(m){
   }else if(m.type==='signal'&&room()&&present(m.from)){
     incoming(m.from,m.packet).catch(()=>{});
   }else if(m.type==='blocked'&&session?.id===m.id){
-    revoke();share('Fluisteren geblokkeerd of speler buiten bereik.');
+    revoke();share('Whispers blocked or player out of range.');
   }
 }
 function tick(){
   const time=now(),here=room();
   if(here!==scope||time-lastTick>1500||document.hidden){
-    if(armed||session)stop('Sessie gestopt');
+    if(armed||session)stop('Session stopped');
     if(scope!==here){partner=null;$('#who').replaceChildren();scope=here;}
   }
   lastTick=time;
@@ -673,8 +673,8 @@ function tick(){
     session.refresh=time+350;
     session.dc.send(JSON.stringify({stamp:time}));
   }
-  if(session&&(!present(session.id)||time>=session.until)){stop('Gast vertrokken of tijd verstreken');share('Sessie verlopen of gast vertrokken.');}
-  if(armed&&armed<=time)halt('Tijd verstreken');
+  if(session&&(!present(session.id)||time>=session.until)){stop('Guest left or session expired');share('Session expired or guest left.');}
+  if(armed&&armed<=time)halt('Time expired');
   let strength=0;
   if(armed){
     const current=game.items;
@@ -688,15 +688,15 @@ function tick(){
 
   }
   transmit({type:'tick',speed:Math.round(strength*value('speed'))});
-  $('#connect').textContent=socket?'Ontkoppel':connecting?'Verbinden…':'Verbinden';
-  $('#arm').textContent=armed?'Pauzeren':'Activeren';
-  $('#state').textContent=machineState+(armed?' · '+Math.ceil((armed-time)/1000)+' s · gevraagd '+Math.round(strength*value('speed'))+'%':' · Inactief');
-  $('#open').textContent=pending?'Uitnodiging':(session?.stream?'● CAM · ':'')+'OSSM'+(armed?' · AAN':'');
+  $('#connect').textContent=socket?'Disconnect':connecting?'Connecting…':'Connect';
+  $('#arm').textContent=armed?'Pause':'Activate';
+  $('#state').textContent=machineState+(armed?' · '+Math.ceil((armed-time)/1000)+' s · requested '+Math.round(strength*value('speed'))+'%':' · Inactive');
+  $('#open').textContent=pending?'Invitation':(session?.stream?'● CAM · ':'')+'OSSM'+(armed?' · ON':'');
 }
 function players(){
   if(session)return;
   const sel=$('#who'),old=$('#sharing').open?(Number(sel.value)||partner):partner;
-  sel.replaceChildren(new Option('Kies een speler',''));
+  sel.replaceChildren(new Option('Choose a player',''));
   if(!room())return;
   for(const c of game.people){
     if(c.MemberNumber&&c.MemberNumber!==game.me)sel.add(new Option(c.Name+' · #'+c.MemberNumber,c.MemberNumber));
@@ -720,7 +720,7 @@ function revoke(){
   $('#code').value=$('#log').textContent=$('form input').value='';
   for(const id of ['invite','who','control','chat','route','page'])$('#'+id).disabled=false;
   $('#control').checked=$('#chat').checked=false;
-  $('#revoke').disabled=true;share('Toegang ingetrokken.');
+  $('#revoke').disabled=true;share('Access revoked.');
 }
 $('#revoke').onclick=()=>stop();
 function log(t){
@@ -735,9 +735,9 @@ function receive(s,raw){
   }
   if(s.guest)return viewerMessage(s,m);
   if(!s.stream)return;
-  if(s.chat&&typeof m.text==='string')log('Gast · '+m.text.slice(0,250));
+  if(s.chat&&typeof m.text==='string')log('Guest · '+m.text.slice(0,250));
   if(!s.activeControl)return;
-  if(m.stop===true)return halt('Gast heeft gestopt',true);
+  if(m.stop===true)return halt('Guest stopped motion',true);
   if(m.release===true){delete pulses.manual;return;}
   if(!s.external&&Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900&&Number.isInteger(m.hold)&&m.hold>0&&m.hold<=100&&now()>=s.next){
     pulse('manual',m.hold/100,420);s.next=now()+100;return;
@@ -756,12 +756,12 @@ function guestInfo(t){$('#guestInfo').textContent=t;}
 function wire(s,dc){
   s.dc=dc;
   dc.onmessage=e=>receive(s,e.data);
-  dc.onclose=()=>{if(session===s)stop('Gastverbinding gesloten');};
+  dc.onclose=()=>{if(session===s)stop('Guest disconnected');};
   if(!s.guest)return;
   const verify=()=>{
     if(session!==s||s.code)return;
     s.code=String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000);
-    guestInfo('Fluister deze code naar #'+s.id+' in het spel: '+s.code);
+    guestInfo('Whisper this code to #'+s.id+' in the game: '+s.code);
     dc.send(JSON.stringify({code:s.code}));
   };
   if(dc.readyState==='open')verify();else dc.onopen=verify;
@@ -769,7 +769,7 @@ function wire(s,dc){
 function peer(s){
   const pc=s.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
   pc.onconnectionstatechange=()=>{
-    if(session===s&&['failed','disconnected'].includes(pc.connectionState))stop('Geen directe verbinding. Controleer het netwerk.');
+    if(session===s&&['failed','disconnected'].includes(pc.connectionState))stop('Direct connection failed. Check your network.');
   };
   if(s.guest){
     pc.ontrack=e=>{if(session===s)$('#watch').srcObject=new MediaStream([e.track]);};
@@ -825,7 +825,7 @@ async function incoming(id,raw){
   }
   if(kind==='invite'&&!session&&!pending&&!armed){
     pending={id,key,until:now()+90000};
-    $('#request').textContent='Webcamuitnodiging van #'+id+'. Alleen voor volwassenen. De ander kan je IP-adres zien. Je camera en microfoon blijven uit.';
+    $('#request').textContent='Video invitation from #'+id+'. Adults only. Your IP address may be visible to the other player. Your camera and microphone stay off.';
     $('#incoming').hidden=false;return;
   }
   if(kind==='end'&&pending?.key===key&&pending.id===id)return dismiss();
@@ -833,32 +833,32 @@ async function incoming(id,raw){
   if(!s||s.external||s.id!==id||s.key!==key)return;
   if(s.probe){
     if(kind==='available')chooseRoute(s,'internal');
-    else if(kind==='busy'){s.remoteEnd=true;revoke();share('Deze speler is momenteel bezet.');}
+    else if(kind==='busy'){s.remoteEnd=true;revoke();share('This player is busy.');}
     return;
   }
-  if(kind==='end'){s.remoteEnd=true;stop('Uitnodiging of sessie beëindigd');return;}
+  if(kind==='end'){s.remoteEnd=true;stop('Invitation or session ended');return;}
   try{
     if(kind==='accept'&&!s.guest&&!s.pc){
-      share('Geaccepteerd. Verbinding opzetten…');peer(s);await describe(s,'offer');
+      share('Accepted. Connecting…');peer(s);await describe(s,'offer');
     }else if(kind==='offer'&&s.guest&&!s.pc){
       const pc=peer(s);
       await pc.setRemoteDescription({type:'offer',sdp:await unpack(body)});
       await describe(s,'answer');
     }else if(kind==='answer'&&!s.guest&&s.pc?.signalingState==='have-local-offer'){
       await s.pc.setRemoteDescription({type:'answer',sdp:await unpack(body)});
-      share('Wachten op de controlecode van #'+id+'.');
+      share('Waiting for the verification code from #'+id+'.');
     }
-  }catch{if(session===s)stop('WebRTC mislukt. Nodig opnieuw uit.');}
+  }catch{if(session===s)stop('WebRTC failed. Invite again.');}
 }
 $('#invite').onclick=()=>{
   const id=Number($('#who').value);
-  if(session||pending||!room()||!present(id)||id===game.me)return share('Kies een aanwezige speler en sluit andere uitnodigingen.');
+  if(session||pending||!room()||!present(id)||id===game.me)return share('Choose a player in the room and close other invitations.');
   const s=session={id,key:crypto.randomUUID().replaceAll('-',''),chat:$('#chat').checked,control:$('#control').checked,until:now()+90000,next:0};
   for(const name of ['invite','who','control','chat','route','page'])$('#'+name).disabled=true;
   $('#revoke').disabled=false;
   const route=$('#route').value;
   if(route!=='auto')return chooseRoute(s,route);
-  share('BC OSSM controleren bij #'+id+'…');
+  share('Checking for BC OSSM on #'+id+'…');
   s.probe=setTimeout(()=>chooseRoute(s,'external'),3000);
   relay(s,'probe');
 };
@@ -874,21 +874,21 @@ function chooseRoute(s,route){
         if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();
         s.page=u.href;
       }
-      peer(s);share('Gastuitnodiging voorbereiden…');
-      describe(s,'offer').catch(()=>{if(session===s){revoke();share('Gastuitnodiging mislukt.');}});
-    }catch{revoke();share('Controleer het HTTPS-adres of laat het leeg.');}
+      peer(s);share('Preparing guest invitation…');
+      describe(s,'offer').catch(()=>{if(session===s){revoke();share('Guest invitation failed.');}});
+    }catch{revoke();share('Check the HTTPS address or leave it blank.');}
   }else{
     s.until=now()+90000;
-    share('In het spel uitgenodigd · #'+s.id+' · 90 seconden geldig.');
+    share('Invited in game · #'+s.id+' · Valid for 90 seconds.');
     relay(s,'invite');
   }
 };
 $('#accept').onclick=()=>{
   if(!pending||session||!room()||!present(pending.id)||now()>pending.until)return dismiss();
-  halt('Gastweergave');
+  halt('Guest view');
   const s=session={...pending,guest:true};dismiss();
   $('main').hidden=true;$('#viewer').hidden=false;
-  guestInfo('Verbinding met #'+s.id+' opzetten…');relay(s,'accept');
+  guestInfo('Connecting to #'+s.id+'…');relay(s,'accept');
 };
 $('#deny').onclick=()=>{if(pending)relay(pending,'end');dismiss();};
 $('#leave').onclick=()=>stop();
@@ -897,7 +897,7 @@ function viewerMessage(s,m){
   if(m.ready===true&&!s.live){
     s.live=true;s.until=now()+600000;s.chat=m.chat===true;s.control=m.control===true;
     $('#watch').hidden=$('#pip').hidden=false;$('#remote').hidden=!s.control;$('form').hidden=!s.chat;
-    guestInfo('Verbonden met #'+s.id+(s.control?' · Bediening toegestaan':' · Kijken'));
+    guestInfo('Connected to #'+s.id+(s.control?' · Control allowed':' · View only'));
   }
   if(s.chat&&typeof m.text==='string')log('Host · '+m.text.slice(0,250));
 }
@@ -908,31 +908,31 @@ $('#pause').onclick=()=>{if(session?.guest&&session.control)session.dc.send(JSON
 $('#allow').onclick=async()=>{
   const s=session;
   if(!s||s.guest||!s.code||s.pending)return;
-  if($('#code').value!==s.code){revoke();return share('Code klopt niet. Link ingetrokken.');}
+  if($('#code').value!==s.code){revoke();return share('Wrong code. Link revoked.');}
   s.pending=true;
   try{
     const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
     if(session!==s||!present(s.id)||room()!==scope||document.hidden){stream.getTracks().forEach(t=>t.stop());return;}
     s.stream=stream;
     const track=stream.getVideoTracks()[0];
-    track.onended=()=>{if(session===s)stop('Camera uit');};
+    track.onended=()=>{if(session===s)stop('Camera off');};
     await s.video.replaceTrack(track);
     if(session!==s)return;
-    if(s.control)halt('Gastbediening vereist opnieuw activeren.');
+    if(s.control)halt('Activate again to allow guest control.');
     s.activeControl=s.control;s.refresh=0;s.until=now()+600000;
     s.dc.send(JSON.stringify({ready:true,chat:s.chat,control:s.control}));
     $('#preview').srcObject=stream;$('#preview').hidden=false;$('#verify').hidden=true;
-    $('form').hidden=!s.chat;share('Camera gedeeld met #'+s.id+' · maximaal 10 minuten.');
-  }catch{if(session===s){stop();share('Geen cameratoegang of verbinding.');}}
+    $('form').hidden=!s.chat;share('Sharing video with #'+s.id+' · Up to 10 minutes.');
+  }catch{if(session===s){stop();share('Camera or connection unavailable.');}}
 };
 $('form').onsubmit=e=>{
   e.preventDefault();const input=$('form input');
   if(session?.chat&&(session.stream||session.guest)&&input.value.trim()){
-    session.dc.send(JSON.stringify({text:input.value}));log('Ik · '+input.value);input.value='';
+    session.dc.send(JSON.stringify({text:input.value}));log('Me · '+input.value);input.value='';
   }
 };
 for(const type of ['keydown','keyup','keypress','paste','input'])ui.addEventListener(type,e=>e.stopPropagation());
-setInterval(()=>{try{tick();}catch{stop('Spelstatus onbekend');}},150);
+setInterval(()=>{try{tick();}catch{stop('Unknown game state');}},150);
 tick();
 
 
@@ -943,19 +943,19 @@ function guestOffer(s,body){
   s.until=now()+300000;
   const limit=typeof ServerChatMessageMaxLength==='number'?ServerChatMessageMaxLength:2000;
   const target=ChatRoomCharacter.find(c=>c.MemberNumber===s.id);
-  if(!target||ChatRoomOwnerPresenceRule('BlockWhisper',target)){revoke();return share('Fluisteren geblokkeerd.');}
-  const msg=invite.length<=limit?invite:s.page+' · BC OSSM · De code volgt in een privébericht.';
+  if(!target||ChatRoomOwnerPresenceRule('BlockWhisper',target)){revoke();return share('Whispers are blocked.');}
+  const msg=invite.length<=limit?invite:s.page+' · BC OSSM · I’ll send the code privately.';
   const sent=ChatRoomSendWhisper(s.id,msg)===true&&msg===invite;
-  if(!sent&&invite.length>limit){share('Te lang voor één bericht. Deel de volledige link via een privékanaal.');return;}
-  share((sent?'Uitnodiging gefluisterd.':'Kopieer en deel de uitnodiging privé.')+(s.page?'':' De gast opent Gast.html en plakt de code.')+' Geldig gedurende 5 minuten.');
+  if(!sent&&invite.length>limit){share('Too long for one message. Share the full link privately.');return;}
+  share((sent?'Invitation sent by whisper.':'Copy the invitation and share it privately.')+(s.page?'':' The guest opens Gast.html and pastes the code.')+' Valid for 5 minutes.');
 }
 async function guestAnswer(s,text){
   if(session!==s||!s?.external||s.pc?.signalingState!=='have-local-offer'||s.busy)return;
   const [type,key,part,total,body]=text.trim().split('.');
-  if(type!=='BCA1'||key!==s.key||!/^([1-9]|10)$/.test(total)||!/^([1-9]|10)$/.test(part)||+part>+total||!body||!/^[a-zA-Z0-9_-]{1,1400}$/.test(body))return share('Controleer of dit het juiste antwoord is.');
+  if(type!=='BCA1'||key!==s.key||!/^([1-9]|10)$/.test(total)||!/^([1-9]|10)$/.test(part)||+part>+total||!body||!/^[a-zA-Z0-9_-]{1,1400}$/.test(body))return share('Check that this is the correct reply.');
   s.parts??=new Map();
   s.parts.set(+part,body);
-  if(s.parts.size!==+total)return share('Antwoord ontvangen · '+s.parts.size+' van '+total);
+  if(s.parts.size!==+total)return share('Reply received · '+s.parts.size+' of '+total);
   s.busy=true;
   try{
     const packed=Array.from({length:+total},(_,i)=>s.parts.get(i+1)).join('').replaceAll('-','+').replaceAll('_','/');
@@ -963,14 +963,14 @@ async function guestAnswer(s,text){
     if(session!==s)return;
     await s.pc.setRemoteDescription({type:'answer',sdp});
     $('#exchange').hidden=true;$('#ticket').value=$('#reply').value='';
-    share('Wacht op de zescijferige gastcode van #'+s.id+'.');
-  }catch{s.parts.clear();share('Antwoord onleesbaar. Laat de gast alle delen opnieuw sturen.');}
+    share('Wait for the six-digit guest code from #'+s.id+'.');
+  }catch{s.parts.clear();share('Invalid reply. Ask the guest to resend all parts.');}
   finally{s.busy=false;}
 }
 $('#copyTicket').onclick=async()=>{
   $('#ticket').select();
-  try{await navigator.clipboard.writeText($('#ticket').value);share('Uitnodiging gekopieerd. Deel alleen privé.');}
-  catch{share('Gebruik ⌘C of Ctrl+C om de selectie te kopiëren.');}
+  try{await navigator.clipboard.writeText($('#ticket').value);share('Invitation copied. Share privately.');}
+  catch{share('Press ⌘C or Ctrl+C to copy the selection.');}
 };
 $('#submitReply').onclick=()=>{
   const text=$('#reply').value;$('#reply').value='';
@@ -1046,7 +1046,7 @@ window.addEventListener('blur',releaseHold);
     const {kind}=JSON.parse(packet);
     if(ChatRoomOwnerPresenceRule('BlockWhisper',target)&&['available','busy'].includes(kind))return;
     if(ChatRoomOwnerPresenceRule('BlockWhisper',target)||
-      (kind==='invite'&&ChatRoomSendWhisper(id,'OSSM · 18+ · Webcamuitnodiging. Open OSSM → Uitnodiging in deze kamer (BC OSSM-add-on nodig).')!==true)){
+      (kind==='invite'&&ChatRoomSendWhisper(id,'OSSM · 18+ · Private invitation. Open OSSM → Invitation in this room (BC OSSM required).')!==true)){
       emit({type:'blocked',id});return;
     }
     ServerSend('ChatRoomChat',{Type:'Hidden',Target:id,Content:'BCOSSM2',Dictionary:[{Tag:'BCOSSM2',Text:packet}]});

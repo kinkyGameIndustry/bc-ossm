@@ -1,11 +1,13 @@
-# BC OSSM · Next Gen 3.2.0
+# BC OSSM · Next Gen 3.2.1
 
-A standalone, unofficial add-on for Bondage Club R135 on bondage-europe.com (with or without www). [Dutch instructions](LEESMIJ.txt) · [Guest page](https://kinkygameindustry.github.io/bc-ossm/Gast.html)
+BC OSSM mirrors supported interactions between your Bondage Club character and other players on a real OSSM Next Gen fuck machine. Choose which interactions trigger movement and set your own speed, depth and stroke length limits.
 
-Installation is exclusively through the in-game FUSAM Addon Manager. Once listed, select BC OSSM · Next Gen and enable the stable version for your browser.
+## Installation
 
-The plain JavaScript bundle registers with the BC Mod SDK and the game's Extensions menu. Device control requires a compatible Next Gen WebSocket v2 firmware, a calibrated machine, local network access and a browser allowing the connection. Only use trusted scripts. Never share your machine key, PIN or M5 viewer link. Test unloaded, set physical limits, keep a hardware stop within reach and verify standstill yourself.
+Use only the in-game FUSAM Addon Manager. Once [the catalog request](https://gitlab.com/Sidiousious/bc-addon-loader/-/merge_requests/88) is accepted and published, search for **BC OSSM · Next Gen**, select **Browser → stable** and reload Bondage Club R135.
 
-For consenting adults only. Inviting a player sends a targeted capability check. If the player does not respond within three seconds, a guest link containing WebRTC connection details is sent via whisper. Share invitations and replies privately. The guest page reads the invitation from the URL fragment. GitHub Pages serves static files. WebRTC uses Cloudflare STUN and may expose IP addresses to the peer. Camera access requires separate approval. Chat and guest controls are optional. The camera has no audio. The guest may record video.
+## Device setup
 
-Tested with simulated game events, generated camera input and a virtual device. Real hardware and live multiplayer interoperability have not been verified.
+Open **OSSM** in the bottom right corner or go to **Preferences → Extensions → BC OSSM**. Follow the [operating instructions](GUIDE.txt). Compatible Next Gen firmware with WebSocket v2 and local network access are required. The add-on supports R135 on bondage-europe.com with or without www.
+
+For consenting adults only. Test unloaded and keep a physical emergency stop within reach. Software stops can fail. The add-on has been tested with simulated game events and a virtual machine. Physical hardware and live multiplayer operation remain unverified.

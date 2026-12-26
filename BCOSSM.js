@@ -4,7 +4,8 @@ if(!['https://bondage-europe.com','https://www.bondage-europe.com'].includes(loc
 if(typeof GameReadyState==='undefined')return alert('Open Bondage Club R135 first.');
 await GameReadyState.load;
 if(document.getElementById('bcossm'))return;
-bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'3.2.1'});
+const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'3.3.0'});
+const ICON='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E';
 
 // Byte helpers that work the same in Node and in the browser (no Buffer).
 
@@ -326,6 +327,9 @@ function startSession(key, handshake, { clientSalt = randomBytes(16), client = n
   };
 }
 
+const FRONT=['ItemVulva','ItemVulvaPiercings','ItemPenis','ItemGlans'];
+const STROKES=['PenetrateSlow','PenetrateFast','MasturbateHand','MasturbateFist','MasturbateItem','MasturbateFoot','MasturbateTongue'];
+const ORAL=['Suck','Lick','DeepThroat','SuckPenetrateItem'];
 function activity(me,sender,m,penis){
   const name=m.ActivityName, group=m.FocusGroup?.Name;
   const target=m.TargetMemberNumber??m.TargetCharacter?.MemberNumber;
@@ -333,19 +337,22 @@ function activity(me,sender,m,penis){
   if(!Number.isInteger(target)||!Number.isInteger(sender))return;
   if(sender===me&&penis&&penetration&&m.ActivityAsset?.Name==='Penis'&&['ItemMouth','ItemVulva','ItemButt'].includes(group))return 'dick';
   if(target!==me)return;
-  if(penis&&['ItemVulva','ItemPenis','ItemGlans','ItemVulvaPiercings'].includes(group)
-    &&['MasturbateHand','MasturbateTongue','SuckPenetrateItem','DeepThroat','Suck','Lick'].includes(name))return 'dick';
-  if(penetration||['MasturbateFist','MasturbateHand','MasturbateItem'].includes(name)){
-    if(group==='ItemButt')return 'anal';
-    if(!penis&&group==='ItemVulva')return 'vaginal';
-  }
+  if(group==='ItemButt'&&STROKES.includes(name))return 'anal';
+  if(!FRONT.includes(group))return;
+  if(penis)return !penetration&&(STROKES.includes(name)||ORAL.includes(name))?'dick':undefined;
+  if(STROKES.includes(name)||name==='Lick')return 'vaginal';
 }
+const vagina=items=>items.some(i=>i.Asset.Group.Name==='Pussy'&&i.Asset.Name.startsWith('Pussy'));
+/** Whether an in-game fuck machine is used anally: chosen when it was placed, or the only way it fits. */
+const analMachine=(item,items)=>item.Property?.BCOSSM==='anal'||!vagina(items);
 function equipment(items){
-  const result={machine:0,anal:[],vaginal:[]};
-  for(const {Asset:a,Property:p} of items){
+  const result={machine:0,zone:'vaginal',anal:[],vaginal:[]};
+  for(const item of items){
+    const {Asset:a,Property:p}=item;
     if(a.Name==='FuckMachine'&&a.Group.Name==='ItemDevices'){
       const i=p?.Intensity;
       if(Number.isInteger(i)&&i>=0&&i<=3)result.machine=(i+1)/4;
+      if(analMachine(item,items))result.zone='anal';
       continue;
     }
     const effects=p?.Effect??a.Effect??[];
@@ -356,32 +363,35 @@ function equipment(items){
   return result;
 }
 
-function connectMachine({url,key,code},tell,onClose){
-    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false;
+function connectMachine({url,key,code},take,tell,onClose){
+    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false;
     const opened=Date.now();
     let last=opened,ping=0,closed=false;
     const send=m=>{if(crypto&&ws.readyState===1)ws.send(crypto.encrypt(JSON.stringify(m)));};
     function halt(){
       if(auth)send({type:'stop'});
-      deadline=0;speed=0;started=false;
+      deadline=0;speed=0;started=false;home=0;
     }
-    function finish(error){
+    function finish(error,busy=false){
       if(closed)return;
       closed=true;clearInterval(timer);
       try{halt();}catch{}
-      if(error)tell({error});
+      if(error)tell({error,busy});
       ws?.close();onClose();
     }
-    function ready(){
-      return auth&&machine?.homed===true&&!machine.fault&&Date.now()-seen<2500&&
-        ['paused','ready'].includes(machine.state)&&!machine.moving&&(machine.you||machine.operator==='free');
+    function still(){
+      return auth&&machine&&!machine.moving&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&
+        (['paused','ready'].includes(machine.state)||machine.fault==='homing_failed');
     }
+    const ready=()=>still()&&machine.homed===true&&!machine.fault;
+    const canHome=()=>still()&&!machine.homed&&!home&&Number.isInteger(none);
     const timer=setInterval(()=>{
       const now=Date.now();
       if(!auth&&now-opened>8000)return finish('OSSM is not responding');
       if(now-last>850||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Connection or session timed out');
+      if(home&&now>=home)return finish('Calibration timed out');
       if(auth&&now-ping>=450){send({type:'ping'});ping=now;}
-      tell({ready:!!ready(),state:auth?(machine?.homed?machine.state:'Calibrate with the M5 first'):'Connecting…'});
+      tell({ready:!!ready(),canHome:!!canHome(),state:!auth?'Connecting…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
     },150);
     function command(m){
       if(closed)return;
@@ -394,10 +404,16 @@ function connectMachine({url,key,code},tell,onClose){
         }
         if(Math.abs(now-m.time)>600||!Number.isFinite(m.time)||now-last>850)return finish('Expired command');
         last=now;
+        if(m.type==='home'){
+          // The firmware homes before it plays. Pattern None then holds still.
+          if(!canHome()||deadline)return;
+          home=now+60000;homing=false;
+          send({type:'set',speed:0});send({type:'play',pattern:none});return;
+        }
         if(m.type==='arm'){
-          if(!ready()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth)
+          if(!ready()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth||![1,5,15,30].includes(m.minutes))
             return finish('Check calibration, standstill, depth and stroke.');
-          limits=m;deadline=now+60500;return;
+          limits=m;deadline=now+m.minutes*60000+500;return;
         }
         if(m.type!=='tick'||!deadline)return;
         if(now>=deadline||!Number.isInteger(m.speed)||m.speed<0||m.speed>limits.max)return finish('Invalid speed');
@@ -425,15 +441,24 @@ function connectMachine({url,key,code},tell,onClose){
         const msg=JSON.parse(crypto.decrypt(e.data));
         if(msg.type==='hello'){
           pattern=msg.patterns.find(p=>p.name==='Simple Stroke')?.idx;
+          none=msg.patterns.find(p=>p.name==='None')?.idx;
           if(!Number.isInteger(pattern)||!msg.features.includes('machine'))return finish('Unsupported firmware');
-          send({type:'auth',code,take:false});
+          send({type:'auth',code,take});
         }
         if(msg.type==='auth'){
+          if(!msg.ok&&['busy','taken','moving'].includes(msg.reason))return finish('The M5 or another app controls the machine. Select Take over to pause it and control it here.',true);
           if(!msg.ok)return finish('Control unavailable: '+msg.reason);
           auth=true;seen=Date.now();
         }
         if(msg.type==='machine'){
           machine=msg;seen=Date.now();
+          if(home){
+            if(!msg.you&&msg.operator!=='free')return finish('Someone else took control');
+            if(msg.state==='homing')homing=true;
+            if(msg.fault&&(homing||msg.fault!=='homing_failed'))return finish('Calibration failed: '+msg.fault);
+            if(msg.homed&&msg.state==='active')send({type:'pause'});
+            if(msg.homed&&msg.state==='paused'&&!msg.moving)home=0;
+          }
           if(deadline&&(msg.fault||!msg.homed||(!msg.you&&msg.operator!=='free')))return finish('Machine unavailable');
           if(speed&&msg.state==='active')started=true;
           if(started&&speed&&['paused','ready'].includes(msg.state))return finish('Stopped externally');
@@ -470,77 +495,96 @@ button,input,select{font:inherit;color:inherit;background:#28364c;border:0;paddi
 button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.2)}button:disabled{opacity:.48;cursor:default}
 button[aria-pressed=true],.primary{background:#80e7cf;color:#0c2024}
 #stop{background:#ec4357;color:white;padding:11px 20px}#open{background:#183c42;color:#a6f6e2;border:1px solid #75cbb8}
-h3{margin:0;font-size:18px}small,p{color:#b4c3d9}p{margin:7px 0;overflow-wrap:anywhere}
+h3{margin:0;font-size:18px}h3,#open{display:flex;align-items:center;gap:8px}h3 img{width:32px;height:32px}#open img{width:24px;height:24px}small,p{color:#b4c3d9}p{margin:7px 0;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 input[type=range]{width:49%;accent-color:#80e7cf;padding:0}output{width:42px;text-align:right}
 input[type=checkbox]{accent-color:#80e7cf}label{margin:8px 0}
 details{border-top:1px solid #34415a;margin-top:12px;padding-top:10px}summary{cursor:pointer;font-weight:bold}
-video{width:100%;max-height:160px;border-radius:10px}select{width:100%}#log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto}
+video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label select{width:60%}#log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto}
 [hidden]{display:none!important}.row>*{flex:1}#state{color:#86e4cd}
 #watch.mini{position:fixed;left:16px;bottom:20px;width:min(34vw,340px);max-height:38vh;background:#101622;border:2px solid #80e7cf;border-radius:12px}
 #hold{touch-action:none;user-select:none}#hold:active{background:#80e7cf;color:#101622}
 #exchange input,#webAddress input{width:100%;margin:6px 0}
 </style>
 <section hidden>
-<header><h3>OSSM · Next Gen</h3><button id="close">×</button></header>
+<header><h3><img src="${ICON}" alt="">OSSM · Next Gen</h3><button id="close" aria-label="Close">×</button></header>
 <div id="incoming" hidden><p id="request"></p><div class="row"><button id="accept" class="primary">Accept</button><button id="deny">Decline</button></div></div>
+<div id="shared" hidden><b>Controls shared with you</b><select id="hosts" aria-label="Player"></select>
+<label>Speed<input id="hostPower" type="range" min="1" max="100" value="25"><output>25%</output></label>
+<div id="hostModes" class="grid"></div><button id="hostStop">Stop motion</button><p id="hostInfo"></p></div>
 <div id="viewer" hidden><p id="guestInfo"></p><video id="watch" hidden autoplay muted playsinline></video>
 <button id="pip" hidden>Picture-in-picture</button>
 <div id="remote" hidden><label>Speed<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
-<div class="row"><button id="pulse">Move for 1 second</button><button id="hold">Hold to move</button><button id="pause">Stop motion</button></div></div>
+<div id="guestModes" class="grid"></div><div class="row"><button id="hold">Hold to move</button><button id="pause">Stop motion</button></div></div>
 <button id="leave">Leave</button></div><main><p id="state"></p>
 <details id="settings" open><summary>Connection settings</summary>
 <div id="fields">
 <label>Host or IP<input id="address" value="ossm.local" autocomplete="off"></label>
 <label>Key<input id="secret" type="password" placeholder="Key or M5 link" autocomplete="new-password"></label>
 <label>Code<input id="pin" type="password" placeholder="6 digits" maxlength="6" autocomplete="new-password"></label>
-<label>Save encrypted<input id="remember" type="checkbox"></label>
-<label id="password" hidden>Password<input id="pass" type="password" autocomplete="new-password" placeholder="At least 10 characters"></label>
-<div class="row"><button id="unlock" class="primary" hidden>Unlock</button><button id="apply">Apply</button><button id="forget">Forget</button></div>
+<label>Remember on this device<input id="remember" type="checkbox" checked></label>
+<small>Saved unencrypted in this browser. Other add-ons on this site can read it.</small>
+<div class="row"><button id="apply">Save</button><button id="forget">Forget</button></div>
 </div>
 </details><div class="row"><button id="connect">Connect</button><button id="arm" class="primary">Activate</button></div>
+<div class="row"><button id="take" hidden>Take over</button><button id="home" hidden>Calibrate</button></div>
 <p id="note">Test unloaded first. Keep the hardware emergency stop within reach.</p>
 <div class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
+<p id="seen">No game action detected yet.</p>
 <label>Depth<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Stroke length<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Max speed<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
-<small>Active for up to 60 s. Escape stops motion and sharing.</small>
-<details id="sharing"><summary>Share camera</summary>
-<p>Select a player. If their add-on does not reply in three seconds, they get a private link containing network details. You approve video before it starts. No audio. Guests can record video and see your IP address.</p>
+<label>Stay active for<select id="minutes"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
+<button id="try">Test movement for 1 second</button>
+<label>In-game fuck machine<select id="position"><option value="auto">Vaginal, or anal without a vagina</option><option value="anal">Anal</option></select></label>
+<small>Escape stops motion and sharing.</small>
+<details id="sharing"><summary>Share controls</summary>
+<label>Who can control<select id="access"><option value="room">Everyone in the room</option><option value="friends">Friends only</option><option value="invited">Only the player I invite</option></select></label>
+<small>Applies to game actions and shared controls. Toys and the in-game fuck machine follow your item permissions in the game. Blocked players never have access.</small>
+<div id="roomShare"><p>Players with BC OSSM get your modes and a speed slider, within your limits.</p><button id="shareRoom" class="primary">Start sharing</button></div>
+<div id="inviteBox" hidden><p>Select a player. If their add-on does not reply in three seconds, they get a private link containing network details. The guest can see your IP address and record video.</p>
 <select id="who"></select>
 <select id="route" aria-label="Guest access"><option value="auto" selected>Detect automatically</option><option value="internal">In game · with add-on</option><option value="external">Guest page · without add-on</option></select>
 <div id="webAddress" hidden><input id="page" placeholder="Optional · https://…/Gast.html"><small>Leave blank for the default guest page. The code exchanges network details. Only use a trusted page.</small></div>
 <div id="exchange" hidden><input id="ticket" readonly aria-label="Guest invitation"><button id="copyTicket">Copy invitation</button>
 <p>The guest replies by whisper. You can also paste the reply here, one part at a time.</p>
 <input id="reply" placeholder="BCA1.…"><button id="submitReply">Apply reply</button></div>
+<label>Include camera (no audio)<input id="camera" type="checkbox"></label>
 <label>Allow chat<input id="chat" type="checkbox"></label>
-<label>Allow control<input id="control" type="checkbox"></label>
+<label>Allow control<input id="control" type="checkbox" checked></label>
 <div class="row"><button id="invite">Invite</button><button id="revoke" disabled>Revoke</button></div>
-<p id="share"></p>
-<div id="verify" hidden><p>Ask the player to whisper the code back. Verify their member number.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"><button id="allow">Start camera</button></div></div>
-<video id="preview" autoplay muted playsinline hidden></video></details></main>
+<div id="verify" hidden><p>Ask the player to whisper the code back. Verify their member number.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"><button id="allow">Allow access</button></div></div>
+<video id="preview" autoplay muted playsinline hidden></video></div>
+<p id="share"></p></details></main>
 <form hidden><p id="log"></p><div class="row"><input maxlength="250" placeholder="Message"><button>Send</button></div></form>
 </section>
-<nav><button id="open">OSSM</button><button id="stop">STOP</button></nav>`;
+<nav><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav>`;
 const $=q=>ui.querySelector(q), modes=new Set(), now=()=>performance.now();
-let socket,drive,armed=0,previous,pulses={},session,scope='',partner,connecting=false,lastTick=now();
+let socket,drive,armed=0,previous,pulses={},session,scope='',partner,lastTick=now();
+const MODES={machine:'Fuck machine',anal:'Anal',vaginal:'Vaginal',dick:'Dick stroke'};
+const knownModes=list=>Array.isArray(list)?Object.keys(MODES).filter(k=>list.includes(k)):[];
+let sharing=false,shareKey='',told=new Map(),lastTold=0,nextMove=new Map(),shares=new Map(),confirmHome=0,canHome=false;
+const seen=t=>$('#seen').textContent=t;
 const note=t=>$('#note').textContent=t;
 let credentials,game={room:''},heartbeat=0;
 const room=()=>now()-heartbeat<850&&game.room||'';
 const present=id=>game.people?.some(c=>c.MemberNumber===id);
-const bytes=new TextEncoder();
-async function vault(pass,salt){
-  const base=await crypto.subtle.importKey('raw',bytes.encode(pass),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-}
+const storeName='bcossm.v4.connection';
 function clearInputs(){
-  for(const id of ['secret','pin','pass'])$('#'+id).value='';
+  for(const id of ['secret','pin'])$('#'+id).value='';
+  $('#secret').placeholder=credentials?'Saved':'Key or M5 link';$('#pin').placeholder=credentials?'Saved':'6 digits';
 }
-function configured(data){
+function configured(data,message){
   credentials=validate(data);clearInputs();
-  $('#address').value=credentials.host;$('#settings').open=false;
-  note('Configured for '+credentials.host+'. Click Connect.');
+  $('#address').value=credentials.host;$('#settings').open=false;note(message);
+}
+/** Uses what was typed; empty fields keep what was saved. */
+function saveSettings(){
+  const data=validate({host:$('#address').value,key:$('#secret').value.trim()||credentials?.key,code:$('#pin').value||credentials?.code});
+  if($('#remember').checked)localStorage.setItem(storeName,JSON.stringify({host:data.host,key:data.key,code:data.code}));
+  else localStorage.removeItem(storeName);
+  configured(data,'Configured for '+data.host+'. Click Connect.');
 }
 $('#secret').oninput=()=>{
   const text=$('#secret').value.trim();
@@ -551,54 +595,26 @@ $('#secret').oninput=()=>{
     $('#address').value=url.host;$('#secret').value=values.get('key');$('#pin').value=values.get('code')||'';
   }catch{note('Check the viewer link.');}
 };
-$('#remember').onchange=()=>$('#password').hidden=!$('#remember').checked&&$('#unlock').hidden;
-const vaultName='bcossm.v3.encrypted';
-function readVault(){
-  try{return JSON.parse(localStorage.getItem(vaultName));}catch{return null;}
-}
-{
-  const machine=readVault();
-  if(machine){$('#unlock').hidden=$('#password').hidden=false;note('Enter your password and select Unlock.');}
-}
-$('#apply').onclick=async()=>{
+localStorage.removeItem('bcossm.v3.encrypted');
+try{
+  const saved=JSON.parse(localStorage.getItem(storeName));
+  if(saved)configured(saved,'Saved connection loaded. Click Connect.');
+}catch{localStorage.removeItem(storeName);}
+$('#apply').onclick=()=>{
   if(socket)return note('Disconnect first.');
-  try{
-    const data=validate({host:$('#address').value,key:$('#secret').value.trim(),code:$('#pin').value});
-    if($('#remember').checked){
-      const pass=$('#pass').value;
-      if(pass.length<10)return note('Use a separate password of at least 10 characters to save.');
-      const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-      const key=await vault(pass,salt);
-      const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes.encode(JSON.stringify(data)));
-      localStorage.setItem(vaultName,JSON.stringify({salt:[...salt],iv:[...iv],data:[...new Uint8Array(cipher)]}));
-      $('#unlock').hidden=false;
-    }else{
-      localStorage.removeItem(vaultName);$('#unlock').hidden=$('#password').hidden=true;
-    }
-    configured(data);
-  }catch(e){note(e.message);}
+  try{saveSettings();}catch(e){note(e.message);}
 };
-$('#unlock').onclick=async()=>{
-  if(socket)return note('Disconnect first.');
-  try{
-    const m=readVault();
-    const key=await vault($('#pass').value,new Uint8Array(m.salt));
-    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(m.iv)},key,new Uint8Array(m.data));
-    configured(JSON.parse(new TextDecoder().decode(plain)));
-  }catch{note('Could not unlock. Check your password.');}
-};
-$('#forget').onclick=async()=>{
+$('#forget').onclick=()=>{
   if(socket)return note('Disconnect first.');
   credentials=null;clearInputs();$('#address').value='ossm.local';
-  localStorage.removeItem(vaultName);$('#remember').checked=false;$('#unlock').hidden=$('#password').hidden=true;
-  note('Settings deleted.');
+  localStorage.removeItem(storeName);note('Settings deleted.');
 };
 const value=id=>Number($('#'+id).value);
 function halt(message,hard=false){
   const running=armed;armed=0;pulses={};if(running||hard)transmit({type:hard?'stop':'disarm'});note(message);
 }
 function stop(message='Stopped'){
-  halt(message,true);revoke();dismiss();
+  halt(message,true);sharing=false;revoke();dismiss();
 }
 $('#stop').onclick=()=>stop();
 
@@ -615,7 +631,7 @@ for(const b of ui.querySelectorAll('[data-mode]')){
   };
 }
 for(const input of ui.querySelectorAll('[type=range]')){
-  if(input.id==='power')continue;
+  if(['power','hostPower'].includes(input.id)){input.oninput=()=>input.nextElementSibling.textContent=input.value+'%';continue;}
   const show=()=>input.nextElementSibling.textContent=input.value+(input.id==='duration'?' s':'%');
   show();input.oninput=()=>{show();halt('Limits changed. Activate again.');};
 }
@@ -624,28 +640,106 @@ function transmit(data){
   if(socket)try{socket.command({...data,time:Date.now()});}catch{socket.close();}
 }
 function disconnect(){
-  socket=null;connecting=false;drive=false;machineState='Offline';
+  socket=null;drive=canHome=false;sharing=false;machineState='Offline';
   if(armed||session){armed=0;pulses={};revoke();dismiss();}
 }
 $('#connect').onclick=()=>{
   if(socket){stop();socket?.close();return;}
-  if(!credentials){$('#settings').open=true;return note('Enter your details or unlock your saved connection.');}
-  connecting=true;
-  socket=connectMachine(credentials,m=>{
-    if(m.error){note(m.error);$('#settings').open=true;return;}
-    connecting=false;machineState=m.state;drive=m.ready;
-  },disconnect);
+  connect(false);
 };
+$('#take').onclick=()=>{if(!socket)connect(true);};
+$('#home').onclick=()=>{
+  if(!canHome)return;
+  if(confirmHome<now()){confirmHome=now()+6000;return note('The rail moves over its full length. Is it clear, without attachment or body contact? Click again to start.');}
+  confirmHome=0;note('Calibrating. STOP or Escape stops it.');transmit({type:'home'});
+};
+function connect(take){
+  $('#take').hidden=true;
+  try{if(!credentials||$('#secret').value||$('#pin').value)saveSettings();}
+  catch(e){$('#settings').open=true;return note(e.message);}
+  machineState='Connecting…';
+  socket=connectMachine(credentials,take,m=>{
+    if(m.error){note(m.error);$('#take').hidden=!m.busy;return;}
+    machineState=m.state;drive=m.ready;canHome=m.canHome;
+  },disconnect);
+}
 $('#arm').onclick=()=>{
   if(armed)return halt('Paused');
-  if(!drive||!socket||!room()||document.hidden||(!modes.size&&!session?.activeControl))return note('Connect, enter a room and select a mode or allow guest control.');
+  if(!drive||!socket||!room()||document.hidden||(!modes.size&&!session?.activeControl&&!sharing))return note(canHome?'Calibrate first.':'Connect, enter a room and select a mode or share your controls.');
   if(value('length')>value('depth'))return note('Stroke length cannot exceed depth.');
-  transmit({type:'arm',depth:value('depth'),stroke:value('length'),max:value('speed')});
-  previous=game.items;armed=now()+60000;note('Active. Game actions can now trigger movement.');
+  transmit({type:'arm',depth:value('depth'),stroke:value('length'),max:value('speed'),minutes:value('minutes')});
+  previous=game.items;armed=now()+value('minutes')*60000;note('Active. Game actions can now trigger movement.');
 };
 function pulse(key,factor,ms=value('duration')*1000){
-  if(armed>now()&&(key==='guest'||key==='manual'||modes.has(key)))pulses[key]={factor,end:now()+ms};
+  if(armed>now()&&(['guest','manual','test'].includes(key)||modes.has(key)))pulses[key]={factor,end:now()+ms};
 }
+function allowed(id){
+  if(game.blocked?.includes(id))return false;
+  if(session?.id===id&&session.activeControl)return true;
+  const who=$('#access').value;
+  return who==='room'||who==='friends'&&!!game.friends?.includes(id);
+}
+/** A move from a guest or another player: one of the active modes, or a short one without a mode. */
+function remoteMove(id,m){
+  if(!Number.isInteger(m.power)||m.power<1||m.power>100||m.mode!==undefined&&!modes.has(m.mode))return;
+  if(now()<(nextMove.get(id)??0))return;
+  nextMove.set(id,now()+400);
+  seen('Remote control by #'+id+(m.mode?' → '+MODES[m.mode]:'')+(armed?' · moving':' · click Activate first'));
+  pulse(m.mode||'guest',m.power/100,m.mode?undefined:1000);
+}
+/** Tells one player per turn what is shared, so the game server is not flooded. */
+function announce(time){
+  for(const id of told.keys())if(!present(id))told.delete(id);
+  if(time-lastTold<250||!room())return;
+  const offer=JSON.stringify({modes:[...modes],active:!!armed});
+  for(const {MemberNumber:id} of game.people){
+    if(id===game.me)continue;
+    const want=sharing&&allowed(id)?offer:undefined;
+    if(told.get(id)===want)continue;
+    if(want)told.set(id,want);else told.delete(id);
+    lastTold=time;relay({id,key:shareKey},want?'share':'unshare',want);
+    return;
+  }
+}
+function modeButtons(box,list,send){
+  if(box.dataset.list===String(list))return;
+  box.dataset.list=String(list);
+  box.replaceChildren(...[undefined,...list].map(mode=>{
+    const b=document.createElement('button');
+    b.textContent=mode?MODES[mode]:'Move for 1 second';b.onclick=()=>send(mode);
+    return b;
+  }));
+}
+function showShares(){
+  const list=$('#hosts'),old=list.value;
+  $('#shared').hidden=!shares.size;
+  if([...list.options].map(o=>o.value).join()!==[...shares.keys()].join()){
+    list.replaceChildren(...[...shares.keys()].map(id=>new Option((game.people.find(c=>c.MemberNumber===id)?.Name??'')+' · #'+id,id)));
+    if(shares.has(Number(old)))list.value=old;
+  }
+  const s=shares.get(Number(list.value));
+  if(!s)return;
+  modeButtons($('#hostModes'),s.modes,mode=>command({power:value('hostPower'),mode}));
+  $('#hostInfo').textContent=s.active?'Active. Your clicks move their machine.':'Waiting for this player to select Activate.';
+}
+function command(body){
+  const id=Number($('#hosts').value),s=shares.get(id);
+  if(s)relay({id,key:s.key},'cmd',JSON.stringify(body));
+}
+$('#hosts').onchange=showShares;
+$('#hostStop').onclick=()=>command({stop:true});
+$('#try').onclick=()=>{if(armed)pulse('test',1,1000);else note('Click Activate first.');};
+$('#shareRoom').onclick=()=>{
+  if(sharing){sharing=false;return share('Sharing stopped.');}
+  if(!room())return share('Enter a room first.');
+  sharing=true;shareKey=crypto.randomUUID().replaceAll('-','');told.clear();
+  share('Sharing. Select your modes and Activate to allow movement.');
+};
+$('#access').onchange=()=>{
+  const invited=$('#access').value==='invited';
+  halt('Access changed. Activate again.');sharing=false;revoke();
+  $('#roomShare').hidden=invited;$('#inviteBox').hidden=!invited;share('');
+};
 function onGame(m){
   if(!m)return;
   if(m.type==='state'){
@@ -653,7 +747,10 @@ function onGame(m){
     if(game.room!==scope)tick();
   }else if(m.type==='activity'&&room()&&present(m.other)){
     if(m.other!==game.me){partner=m.other;if(!session&&!$('#sharing').open)players();}
-    if(['anal','vaginal','dick'].includes(m.key))pulse(m.key,m.fast?1:0.6);
+    const problem=!m.key?'no matching motion':!m.mine&&!allowed(m.other)?'player not allowed under Share controls':
+      !modes.has(m.key)?'turn on '+MODES[m.key]:!armed?'click Activate first':'';
+    seen('Detected: '+m.label+(m.key?' → '+MODES[m.key]:'')+(problem?' · '+problem:' · moving'));
+    if(!problem)pulse(m.key,m.fast?1:0.6);
   }else if(m.type==='signal'&&room()&&present(m.from)){
     incoming(m.from,m.packet).catch(()=>{});
   }else if(m.type==='blocked'&&session?.id===m.id){
@@ -663,15 +760,17 @@ function onGame(m){
 function tick(){
   const time=now(),here=room();
   if(here!==scope||time-lastTick>1500||document.hidden){
-    if(armed||session)stop('Session stopped');
-    if(scope!==here){partner=null;$('#who').replaceChildren();scope=here;}
+    if(armed||session||sharing)stop('Session stopped');
+    if(scope!==here){told.clear();shares.clear();partner=null;$('#who').replaceChildren();scope=here;}
   }
   lastTick=time;
   if(pending&&(!here||!present(pending.id)||pending.until<time||document.hidden))dismiss();
   
+  for(const id of shares.keys())if(!present(id))shares.delete(id);
+  showShares();announce(time);
   if(session?.activeControl&&session.dc.readyState==='open'&&time>=session.refresh){
     session.refresh=time+350;
-    session.dc.send(JSON.stringify({stamp:time}));
+    session.dc.send(JSON.stringify({stamp:time,modes:[...modes]}));
   }
   if(session&&(!present(session.id)||time>=session.until)){stop('Guest left or session expired');share('Session expired or guest left.');}
   if(armed&&armed<=time)halt('Time expired');
@@ -683,15 +782,16 @@ function tick(){
       if(!current[k].length&&previous[k].length)delete pulses[k];
     }
     previous=current;
-    if(modes.has('machine'))strength=current.machine;
+    if(modes.has('machine')||modes.has(current.zone))strength=current.machine;
     for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
 
   }
   transmit({type:'tick',speed:Math.round(strength*value('speed'))});
-  $('#connect').textContent=socket?'Disconnect':connecting?'Connecting…':'Connect';
+  $('#connect').textContent=socket?'Disconnect':'Connect';
+  $('#home').hidden=!canHome;$('#shareRoom').textContent=sharing?'Stop sharing':'Start sharing';
   $('#arm').textContent=armed?'Pause':'Activate';
   $('#state').textContent=machineState+(armed?' · '+Math.ceil((armed-time)/1000)+' s · requested '+Math.round(strength*value('speed'))+'%':' · Inactive');
-  $('#open').textContent=pending?'Invitation':(session?.stream?'● CAM · ':'')+'OSSM'+(armed?' · ON':'');
+  $('#open span').textContent=pending?'Invitation':(session?.stream?'● CAM · ':'')+(sharing?'Sharing · ':'')+'OSSM'+(armed?' · ON':'');
 }
 function players(){
   if(session)return;
@@ -711,15 +811,15 @@ function revoke(){
   if(!s)return;
   clearTimeout(s.probe);releaseHold();resetMini();session=null;
   $('#exchange').hidden=true;$('#reply').value=$('#ticket').value='';
-  if(!s.external&&!s.remoteEnd&&!s.dc)relay(s,'end');
+  if(!s.external&&!s.remoteEnd&&s.dc?.readyState!=='open')relay(s,'end');
   s.stream?.getTracks().forEach(t=>t.stop());
   s.dc?.close();s.pc?.close();
   $('#watch').srcObject=null;$('#viewer').hidden=$('#remote').hidden=$('#watch').hidden=true;$('main').hidden=false;
   $('#preview').srcObject=null;
   $('#verify').hidden=$('#preview').hidden=$('form').hidden=true;
   $('#code').value=$('#log').textContent=$('form input').value='';
-  for(const id of ['invite','who','control','chat','route','page'])$('#'+id).disabled=false;
-  $('#control').checked=$('#chat').checked=false;
+  for(const id of ['invite','who','control','chat','camera','route','page'])$('#'+id).disabled=false;
+  $('#control').checked=true;$('#chat').checked=$('#camera').checked=false;
   $('#revoke').disabled=true;share('Access revoked.');
 }
 $('#revoke').onclick=()=>stop();
@@ -734,7 +834,7 @@ function receive(s,raw){
     s.code=m.code;$('#verify').hidden=false;return;
   }
   if(s.guest)return viewerMessage(s,m);
-  if(!s.stream)return;
+  if(!s.live)return;
   if(s.chat&&typeof m.text==='string')log('Guest · '+m.text.slice(0,250));
   if(!s.activeControl)return;
   if(m.stop===true)return halt('Guest stopped motion',true);
@@ -742,9 +842,7 @@ function receive(s,raw){
   if(!s.external&&Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900&&Number.isInteger(m.hold)&&m.hold>0&&m.hold<=100&&now()>=s.next){
     pulse('manual',m.hold/100,420);s.next=now()+100;return;
   }
-  if(Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900&&Number.isInteger(m.power)&&m.power>=1&&m.power<=100&&now()>=s.next){
-    pulse('guest',m.power/100,1000);s.next=now()+1250;
-  }
+  if(Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900&&now()>=s.next)remoteMove(s.id,m);
 }
 let pending,lastProbe=-Infinity;
 function dismiss(){pending=null;$('#incoming').hidden=true;}
@@ -756,7 +854,7 @@ function guestInfo(t){$('#guestInfo').textContent=t;}
 function wire(s,dc){
   s.dc=dc;
   dc.onmessage=e=>receive(s,e.data);
-  dc.onclose=()=>{if(session===s)stop('Guest disconnected');};
+  dc.onclose=()=>{if(session===s){s.remoteEnd=true;stop('Guest disconnected');}};
   if(!s.guest)return;
   const verify=()=>{
     if(session!==s||s.code)return;
@@ -775,13 +873,13 @@ function peer(s){
     pc.ontrack=e=>{if(session===s)$('#watch').srcObject=new MediaStream([e.track]);};
     pc.ondatachannel=e=>{if(session===s&&!s.dc)wire(s,e.channel);else e.channel.close();};
   }else{
-    const video=pc.addTransceiver('video',{direction:'sendonly'});
-    if(s.external&&video.setCodecPreferences){
+    const video=s.camera?pc.addTransceiver('video',{direction:'sendonly'}):null;
+    if(s.external&&video?.setCodecPreferences){
       const codecs=RTCRtpSender.getCapabilities('video')?.codecs||[];
       const shortList=[codecs.find(c=>c.mimeType==='video/VP8'),codecs.find(c=>c.mimeType==='video/H264'&&c.sdpFmtpLine?.includes('packetization-mode=1'))].filter(Boolean);
       if(shortList.length)video.setCodecPreferences(shortList);
     }
-    s.video=video.sender;
+    s.video=video?.sender;
     wire(s,pc.createDataChannel('guest'));
   }
   return pc;
@@ -814,7 +912,7 @@ async function unpack(text){
   }
 }
 async function incoming(id,raw){
-  if(document.hidden||id===game.me||typeof raw!=='string'||raw.length>12000)return;
+  if(id===game.me||typeof raw!=='string'||raw.length>12000)return;
   const {kind,key,body}=JSON.parse(raw);
   if(!/^[a-f0-9]{32}$/.test(key))return;
   if(kind==='probe'){
@@ -823,9 +921,21 @@ async function incoming(id,raw){
     relay({id,key},session||pending||armed?'busy':'available');
     return;
   }
+  if(kind==='share'&&!game.blocked?.includes(id)){
+    const offer=JSON.parse(body);
+    shares.set(id,{key,modes:knownModes(offer.modes),active:offer.active===true});return showShares();
+  }
+  if(kind==='unshare'){shares.delete(id);return showShares();}
+  if(document.hidden)return;
+  if(kind==='cmd'){
+    if(!sharing||key!==shareKey||!allowed(id))return;
+    const m=JSON.parse(body);
+    if(m.stop===true)return halt('#'+id+' stopped motion',true);
+    return remoteMove(id,m);
+  }
   if(kind==='invite'&&!session&&!pending&&!armed){
     pending={id,key,until:now()+90000};
-    $('#request').textContent='Video invitation from #'+id+'. Adults only. Your IP address may be visible to the other player. Your camera and microphone stay off.';
+    $('#request').textContent='Invitation to control the OSSM of #'+id+'. Adults only. Your IP address may be visible to the other player. Your camera and microphone stay off.';
     $('#incoming').hidden=false;return;
   }
   if(kind==='end'&&pending?.key===key&&pending.id===id)return dismiss();
@@ -853,8 +963,8 @@ async function incoming(id,raw){
 $('#invite').onclick=()=>{
   const id=Number($('#who').value);
   if(session||pending||!room()||!present(id)||id===game.me)return share('Choose a player in the room and close other invitations.');
-  const s=session={id,key:crypto.randomUUID().replaceAll('-',''),chat:$('#chat').checked,control:$('#control').checked,until:now()+90000,next:0};
-  for(const name of ['invite','who','control','chat','route','page'])$('#'+name).disabled=true;
+  const s=session={id,key:crypto.randomUUID().replaceAll('-',''),chat:$('#chat').checked,control:$('#control').checked,camera:$('#camera').checked,until:now()+90000,next:0};
+  for(const name of ['invite','who','control','chat','camera','route','page'])$('#'+name).disabled=true;
   $('#revoke').disabled=false;
   const route=$('#route').value;
   if(route!=='auto')return chooseRoute(s,route);
@@ -894,16 +1004,15 @@ $('#deny').onclick=()=>{if(pending)relay(pending,'end');dismiss();};
 $('#leave').onclick=()=>stop();
 function viewerMessage(s,m){
   if(Number.isFinite(m.stamp))s.stamp=m.stamp;
+  if(m.modes)modeButtons($('#guestModes'),knownModes(m.modes),mode=>guestSend({power:value('power'),mode,stamp:session?.stamp}));
   if(m.ready===true&&!s.live){
-    s.live=true;s.until=now()+600000;s.chat=m.chat===true;s.control=m.control===true;
-    $('#watch').hidden=$('#pip').hidden=false;$('#remote').hidden=!s.control;$('form').hidden=!s.chat;
+    s.live=true;s.until=now()+1800000;s.chat=m.chat===true;s.control=m.control===true;
+    $('#watch').hidden=$('#pip').hidden=m.camera===false;$('#remote').hidden=!s.control;$('form').hidden=!s.chat;
     guestInfo('Connected to #'+s.id+(s.control?' · Control allowed':' · View only'));
   }
   if(s.chat&&typeof m.text==='string')log('Host · '+m.text.slice(0,250));
 }
-$('#power').oninput=()=>$('#power').nextElementSibling.textContent=$('#power').value+'%';
-$('#pulse').onclick=()=>{if(session?.guest&&session.control)session.dc.send(JSON.stringify({power:value('power'),stamp:session.stamp}));};
-$('#pause').onclick=()=>{if(session?.guest&&session.control)session.dc.send(JSON.stringify({stop:true}));};
+$('#pause').onclick=()=>guestSend({stop:true});
 
 $('#allow').onclick=async()=>{
   const s=session;
@@ -911,23 +1020,27 @@ $('#allow').onclick=async()=>{
   if($('#code').value!==s.code){revoke();return share('Wrong code. Link revoked.');}
   s.pending=true;
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
-    if(session!==s||!present(s.id)||room()!==scope||document.hidden){stream.getTracks().forEach(t=>t.stop());return;}
-    s.stream=stream;
-    const track=stream.getVideoTracks()[0];
-    track.onended=()=>{if(session===s)stop('Camera off');};
-    await s.video.replaceTrack(track);
-    if(session!==s)return;
+    if(s.camera){
+      const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+      if(session!==s||!present(s.id)||room()!==scope||document.hidden){stream.getTracks().forEach(t=>t.stop());return;}
+      s.stream=stream;
+      const track=stream.getVideoTracks()[0];
+      track.onended=()=>{if(session===s)stop('Camera off');};
+      await s.video.replaceTrack(track);
+      if(session!==s)return;
+      $('#preview').srcObject=stream;$('#preview').hidden=false;
+    }
+    s.live=true;
     if(s.control)halt('Activate again to allow guest control.');
-    s.activeControl=s.control;s.refresh=0;s.until=now()+600000;
-    s.dc.send(JSON.stringify({ready:true,chat:s.chat,control:s.control}));
-    $('#preview').srcObject=stream;$('#preview').hidden=false;$('#verify').hidden=true;
-    $('form').hidden=!s.chat;share('Sharing video with #'+s.id+' · Up to 10 minutes.');
+    s.activeControl=s.control;s.refresh=0;s.until=now()+1800000;
+    s.dc.send(JSON.stringify({ready:true,chat:s.chat,control:s.control,camera:s.camera,modes:[...modes]}));
+    $('#verify').hidden=true;
+    $('form').hidden=!s.chat;share('Sharing '+(s.control?'controls':'')+(s.control&&s.camera?' and ':'')+(s.camera?'camera':'')+' with #'+s.id+' · Up to 30 minutes.');
   }catch{if(session===s){stop();share('Camera or connection unavailable.');}}
 };
 $('form').onsubmit=e=>{
   e.preventDefault();const input=$('form input');
-  if(session?.chat&&(session.stream||session.guest)&&input.value.trim()){
+  if(session?.chat&&session.dc?.readyState==='open'&&session.live&&input.value.trim()){
     session.dc.send(JSON.stringify({text:input.value}));log('Me · '+input.value);input.value='';
   }
 };
@@ -1016,15 +1129,21 @@ window.addEventListener('blur',releaseHold);
   function update(){
     if(!inside())return emit({type:'state',room:''});
     emit({type:'state',room:JSON.stringify([Player.MemberNumber,ChatRoomData.Name,ChatRoomData.Space]),
-      me:Player.MemberNumber,people:ChatRoomCharacter.filter(c=>c.MemberNumber).map(c=>({MemberNumber:c.MemberNumber,Name:c.Name})),
+      me:Player.MemberNumber,people:ChatRoomCharacter.filter(c=>c.MemberNumber).map(c=>({MemberNumber:c.MemberNumber,Name:CharacterNickname(c)})),
+      friends:Player.FriendList??[],blocked:[...Player.BlackList??[],...Player.GhostList??[]],
       items:equipment(Player.Appearance)});
   }
   setInterval(update,200);
   ChatRoomRegisterMessageHandler({Description:'BC OSSM',Priority:215,Callback(data,sender,msg,m){
     if(data.Type==='Activity'&&m&&inside()){
       const me=Player.MemberNumber;
+      // The game leaves the target out when it cannot find that character yet: read it from the message itself.
+      if(!Number.isInteger(m.TargetMemberNumber)){
+        const e=data.Dictionary?.find(e=>Number.isInteger(e?.TargetCharacter)||e?.Tag==='TargetCharacter'&&Number.isInteger(e.MemberNumber));
+        if(e)m={...m,TargetMemberNumber:e.TargetCharacter??e.MemberNumber};
+      }
       const other=sender.MemberNumber===me?m.TargetMemberNumber:m.TargetMemberNumber===me?sender.MemberNumber:null;
-      if(other&&member(other))emit({type:'activity',other,key:activity(me,sender.MemberNumber,m,Player.HasPenis()),fast:m.ActivityName==='PenetrateFast'});
+      if(other&&member(other))emit({type:'activity',other,mine:sender.MemberNumber===me,label:CharacterNickname(sender)+' · '+m.ActivityName,key:activity(me,sender.MemberNumber,m,Player.HasPenis()),fast:m.ActivityName==='PenetrateFast'});
     }
     return false;
   }});
@@ -1053,27 +1172,64 @@ window.addEventListener('blur',releaseHold);
   }
 
 let preferences=false;
+function showPanel(visible){
+  $('section').hidden=!visible;
+  $('#open').setAttribute('aria-expanded',String(visible));
+}
 function closePanel(){
-  $('section').hidden=true;
+  showPanel(false);
   if(preferences){preferences=false;void PreferenceSubscreenExtensionsClear();}
 }
 $('#close').onclick=closePanel;
 $('#open').onclick=()=>{
   if(!$('section').hidden)return closePanel();
-  $('section').hidden=false;players();
+  showPanel(true);players();
 };
 PreferenceRegisterExtensionSetting({
-  Identifier:'BCOSSM',ButtonText:'BC OSSM',Image:'Icons/Settings.png',
+  Identifier:'BCOSSM',ButtonText:'BC OSSM',Image:ICON,
   load(){
     preferences=true;
-    $('section').hidden=false;
-    $('#settings').open=true;
+    showPanel(true);
+    $('#settings').open=!credentials;
     $('section').scrollTop=0;
   },
   run(){DrawCharacter(Player,50,50,0.9);},
   click(){},
   exit(){return true;},
-  unload(){preferences=false;$('section').hidden=true;}
+  unload(){preferences=false;showPanel(false);}
 });
+
+// The in-game Fuck Machine item only fits a vagina. With the add-on it can also be placed anally, on every body.
+let machineAnal=false;
+const FUCK_MACHINE='AssetsItemDevicesFuckMachineBeforeDraw';
+const ANAL_NEEDS=['AccessButt','ButtEmpty','CanBaseLower','NotKneeling'];
+mod.hookFunction('InventoryDisallow',0,(args,next)=>{
+  const [C,asset,needs]=args;
+  if(asset?.Name!=='FuckMachine'||needs&&needs!==asset.Prerequisite||!machineAnal&&vagina(C.Appearance))return next(args);
+  return next([C,asset,ANAL_NEEDS,...args.slice(3)]);
+});
+mod.hookFunction('InventoryWear',0,(args,next)=>{
+  const item=next(args);
+  if(item&&args[1]==='FuckMachine'&&machineAnal)item.Property={...item.Property,BCOSSM:'anal'};
+  return item;
+});
+// The game only sends properties it knows. Others without the add-on ignore this one.
+mod.hookFunction('ItemPropertiesCompress',0,(args,next)=>{
+  const sent=next(args),item=args[0];
+  return item?.Asset?.Name==='FuckMachine'&&item.Property?.BCOSSM==='anal'?{...sent,BCOSSM:'anal'}:sent;
+});
+// This layer draws a vulva over the body.
+mod.hookFunction(FUCK_MACHINE,0,(args,next)=>{
+  const drawn=next(args),{L,CA,C}=args[0];
+  return L==='Pussy'&&analMachine(CA,C.Appearance)?{...drawn,Opacity:0}:drawn;
+});
+$('#position').onchange=()=>{
+  machineAnal=$('#position').value==='anal';
+  const item=Player.Appearance.find(i=>i.Asset.Name==='FuckMachine');
+  if(!item)return;
+  item.Property={...item.Property,BCOSSM:machineAnal?'anal':undefined};
+  CharacterRefresh(Player,false);
+  if(inside())ChatRoomCharacterItemUpdate(Player,'ItemDevices');
+};
 
 })();

@@ -1,4 +1,4 @@
-BC OSSM 3.2.1 · Bondage Club R135
+BC OSSM 3.3.0 · Bondage Club R135
 
 BC OSSM mirrors supported interactions between your character and other players on a real OSSM Next Gen fuck machine. Only enable modes you want to use.
 

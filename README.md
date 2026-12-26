@@ -1,4 +1,4 @@
-# BC OSSM · Next Gen 3.2.1
+# BC OSSM · Next Gen 3.3.0
 
 BC OSSM mirrors supported interactions between your Bondage Club character and other players on a real OSSM Next Gen fuck machine. Choose which interactions trigger movement and set your own speed, depth and stroke length limits.
 

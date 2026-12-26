@@ -1,5 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OSSM • Guest</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <style>
 body{background:#10141e;color:#edf2ff;font:16px/1.5 system-ui;max-width:640px;margin:6vh auto;padding:16px}
 button,input{font:inherit;background:#253145;color:inherit;border:0;border-radius:10px;padding:10px;margin:4px}
@@ -13,14 +14,15 @@ button{background:#7de3ca;color:#10141e;cursor:pointer}video{width:100%;max-heig
 <button id="join">Connect</button><button id="leave" hidden>Leave</button>
 <video autoplay playsinline muted></video>
 <div id="controls" hidden><label>Speed <input id="power" type="range" min="1" max="100" value="25"></label>
-<button id="pulse">Move for 1 second</button><button id="stop">STOP</button></div>
+<div id="modes"></div><button id="stop">STOP</button></div>
 <form hidden><p id="log"></p><input maxlength="250" placeholder="Message"><button>Send</button></form>
 <script>
 const $=q=>document.querySelector(q);
 $('#ticket').value=location.hash.slice(1);
 if(location.hash&&location.protocol==='https:')history.replaceState(null,'',location.pathname);
-let pc,dc,stamp,key;
+let pc,dc,stamp,key,expiry;
 function end(){
+  clearTimeout(expiry);
   $('#response').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;
   $('#controls').hidden=$('form').hidden=$('#leave').hidden=true;
   $('#info').textContent='Session ended or link expired. Ask the host for a new link.';
@@ -78,9 +80,12 @@ $('#join').onclick=async()=>{
       };
       if(dc.readyState==='open')confirmCode();else dc.onopen=confirmCode;
       dc.onmessage=e=>{
-        const msg=JSON.parse(e.data);
+        let msg;try{msg=JSON.parse(e.data);}catch{return;}
+        if(!msg)return;
         if(msg.stamp)stamp=msg.stamp;
+        if(msg.modes)showModes(msg.modes);
         if(msg.ready){
+          $('video').hidden=msg.camera===false;
           $('#info').textContent='Connected · '+(msg.control?'Control within host limits':'View only')+(msg.chat?' · Chat enabled':'');
           $('#controls').hidden=!msg.control;$('form').hidden=!msg.chat;
         }
@@ -92,11 +97,20 @@ $('#join').onclick=async()=>{
     if(pc.iceGatheringState!=='complete')await new Promise(r=>{pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')r();};setTimeout(r,5000);});
     await signal('/answer',pc.localDescription.sdp);
 
-    setTimeout(()=>{if(dc?.readyState!=='open')end();},300000);
+    clearTimeout(expiry);
+    expiry=setTimeout(()=>{if(dc?.readyState!=='open')end();},300000);
   }catch{end();$('#invite').hidden=$('#join').hidden=false;$('#info').textContent='Check the full invitation and try again.';}
 };
 $('form').onsubmit=e=>{e.preventDefault();const input=$('form input');if(input.value.trim()){send({text:input.value});log('Me · '+input.value);input.value='';}};
-$('#pulse').onclick=()=>send({stamp,power:+$('#power').value});
+const MODES={machine:'Fuck machine',anal:'Anal',vaginal:'Vaginal',dick:'Dick stroke'};
+function showModes(modes){
+  if(!Array.isArray(modes)||$('#modes').dataset.list===String(modes))return;
+  $('#modes').dataset.list=String(modes);
+  $('#modes').replaceChildren(...[undefined,...Object.keys(MODES).filter(k=>modes.includes(k))].map(mode=>{
+    const b=document.createElement('button');
+    b.textContent=mode?MODES[mode]:'Move for 1 second';b.onclick=()=>send({stamp,power:+$('#power').value,mode});return b;
+  }));
+}
 $('#stop').onclick=()=>send({stop:true});
 $('#leave').onclick=end;window.addEventListener('pagehide',end);
 </script></html>

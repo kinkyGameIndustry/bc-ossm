@@ -376,7 +376,7 @@ function connectMachine({url,key,code},take,tell,onClose){
       if(closed)return;
       closed=true;clearInterval(timer);
       try{halt();}catch{}
-      if(error)tell({error,busy});
+      if(error)tell({error,busy,operator:busy&&machine&&!machine.you?machine.operator:null});
       ws?.close();onClose();
     }
     function still(){
@@ -391,7 +391,7 @@ function connectMachine({url,key,code},take,tell,onClose){
       if(now-last>850||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Connection or session timed out');
       if(home&&now>=home)return finish('Calibration timed out');
       if(auth&&now-ping>=450){send({type:'ping'});ping=now;}
-      tell({ready:!!ready(),canHome:!!canHome(),state:!auth?'Connecting…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
+      tell({operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!ready(),canHome:!!canHome(),state:!auth?'Connecting…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
     },150);
     function command(m){
       if(closed)return;
@@ -501,7 +501,7 @@ input[type=range]{width:49%;accent-color:#80e7cf;padding:0}output{width:42px;tex
 input[type=checkbox]{accent-color:#80e7cf}label{margin:8px 0}
 details{border-top:1px solid #34415a;margin-top:12px;padding-top:10px}summary{cursor:pointer;font-weight:bold}
 video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label select{width:60%}#log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto}
-[hidden]{display:none!important}.row>*{flex:1}#state{color:#86e4cd}
+[hidden]{display:none!important}#operator{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:13px}#operator svg{width:12px;height:12px}#operator.you{color:#86e4cd}#operator.other{color:#ffb86b}.row>*{flex:1}#state{color:#86e4cd}
 #watch.mini{position:fixed;left:16px;bottom:20px;width:min(34vw,340px);max-height:38vh;background:#101622;border:2px solid #80e7cf;border-radius:12px}
 #hold{touch-action:none;user-select:none}#hold:active{background:#80e7cf;color:#101622}
 #exchange input,#webAddress input{width:100%;margin:6px 0}
@@ -516,7 +516,7 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <button id="pip" hidden>Picture-in-picture</button>
 <div id="remote" hidden><label>Speed<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
 <div id="guestModes" class="grid"></div><div class="row"><button id="hold">Hold to move</button><button id="pause">Stop motion</button></div></div>
-<button id="leave">Leave</button></div><main><p id="state"></p>
+<button id="leave">Leave</button></div><main><p id="state"></p><p id="operator" role="status" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 6a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 6 6Zm-5 5.4a5 4.4 0 0 1 10 0Z" fill="currentColor"/></svg>Operated by <b></b></p>
 <details id="settings" open><summary>Connection settings</summary>
 <div id="fields">
 <label>Host or IP<input id="address" value="ossm.local" autocomplete="off"></label>
@@ -635,7 +635,8 @@ for(const input of ui.querySelectorAll('[type=range]')){
   const show=()=>input.nextElementSibling.textContent=input.value+(input.id==='duration'?' s':'%');
   show();input.oninput=()=>{show();halt('Limits changed. Activate again.');};
 }
-let machineState='Offline';
+let machineState='Offline',operator=null;
+const OPERATORS={you:'You',free:'Nobody',m5:'M5 remote',ble:'Bluetooth remote',viewer:'Live viewer (ossm.local)',ost:'OSSM Streaming Tools',app:'Another app',unknown:'Unknown'};
 function transmit(data){
   if(socket)try{socket.command({...data,time:Date.now()});}catch{socket.close();}
 }
@@ -644,7 +645,7 @@ function disconnect(){
   if(armed||session){armed=0;pulses={};revoke();dismiss();}
 }
 $('#connect').onclick=()=>{
-  if(socket){stop();socket?.close();return;}
+  if(socket){operator=null;stop();socket?.close();return;}
   connect(false);
 };
 $('#take').onclick=()=>{if(!socket)connect(true);};
@@ -654,13 +655,13 @@ $('#home').onclick=()=>{
   confirmHome=0;note('Calibrating. STOP or Escape stops it.');transmit({type:'home'});
 };
 function connect(take){
-  $('#take').hidden=true;
+  $('#take').hidden=true;operator=null;
   try{if(!credentials||$('#secret').value||$('#pin').value)saveSettings();}
   catch(e){$('#settings').open=true;return note(e.message);}
   machineState='Connecting…';
   socket=connectMachine(credentials,take,m=>{
-    if(m.error){note(m.error);$('#take').hidden=!m.busy;return;}
-    machineState=m.state;drive=m.ready;canHome=m.canHome;
+    if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
+    machineState=m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
   },disconnect);
 }
 $('#arm').onclick=()=>{
@@ -788,6 +789,8 @@ function tick(){
   }
   transmit({type:'tick',speed:Math.round(strength*value('speed'))});
   $('#connect').textContent=socket?'Disconnect':'Connect';
+  const op=$('#operator');op.hidden=!operator;
+  if(operator){op.querySelector('b').textContent=OPERATORS[operator]??OPERATORS.app;op.className=operator==='you'?'you':['free','unknown'].includes(operator)?'':'other';}
   $('#home').hidden=!canHome;$('#shareRoom').textContent=sharing?'Stop sharing':'Start sharing';
   $('#arm').textContent=armed?'Pause':'Activate';
   $('#state').textContent=machineState+(armed?' · '+Math.ceil((armed-time)/1000)+' s · requested '+Math.round(strength*value('speed'))+'%':' · Inactive');

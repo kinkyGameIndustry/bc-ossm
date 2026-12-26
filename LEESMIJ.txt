@@ -1,15 +1,9 @@
 BC OSSM 3.2.0 · Bondage Club R135
 
-Open Installeren.html in je browser en sleep de knop BC OSSM naar de bladwijzerbalk.
-Open https://www.bondage-europe.com/R135/BondageClub/ en klik na het laden op die bladwijzer.
-Herhaal de klik na een volledige herlaadbeurt. Gebruik alleen deze versie tegelijk.
-De add-on draait in BC en registreert zich bij bcModSdk en PreferenceRegisterExtensionSetting.
-Hij staat onder Preferences → Extensions → BC OSSM. Je kunt ook rechtsonder op OSSM klikken.
-
-BCOSSM.js is het volledige zelfstandige script. De bladwijzer bevat precies hetzelfde script.
-Er is geen browserextensie, lokale server, Mac-app of Terminal nodig.
-De publieke FUSAM-catalogus vereist een gehoste versie en acceptatie door de beheerders.
-Zolang BC OSSM daar niet staat, werkt de bladwijzer als alternatief.
+Installatie uitsluitend via de Addon Manager van Bondage Club (FUSAM).
+Zodra BC OSSM · Next Gen in de catalogus staat, kies je Browser → stable.
+Herlaad het spel en open OSSM rechtsonder of via Preferences → Extensions.
+Als de vermelding ontbreekt, is de add-on nog niet beschikbaar via FUSAM.
 
 Instellen
 • Gebruik dezelfde wifi als de Next Gen. Kalibreer de machine vooraf met vrij bewegingsbereik,

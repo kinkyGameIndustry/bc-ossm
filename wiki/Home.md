@@ -1,6 +1,6 @@
 # BC OSSM · Next Gen
 
-User guide for **beta 0.3.6** and **Bondage Club R135**. The **host** owns the connected machine. A **guest** can use the controls the host shares.
+User guide for **beta 0.3.7** and **Bondage Club R135**. The **host** owns the connected machine. A **guest** can use the controls the host shares.
 
 > For consenting adults only. Test unloaded and keep a physical emergency stop within reach. Software stops can fail. This beta has been tested with simulated game events and a virtual machine. Physical hardware and live multiplayer remain unverified.
 

@@ -4,7 +4,7 @@ if(!['https://bondage-europe.com','https://www.bondage-europe.com'].includes(loc
 if(typeof GameReadyState==='undefined')return alert('Open Bondage Club R135 first.');
 await GameReadyState.load;
 if(document.getElementById('bcossm'))return;
-const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'0.3.6-beta'});
+const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'0.3.7-beta'});
 const ICON='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E';
 /** Repeats fn, also at full pace while the tab is hidden: browsers slow down page timers there, but not those of a worker. */
 const every=(()=>{
@@ -806,10 +806,17 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
   const START=820,END=90,LEN=START-END;
   $('ticks').innerHTML=Array.from({length:21},(_,i)=>{const x=END+LEN*i/20;return `<line x1="${x}" x2="${x}" y1="170" y2="${i%5?182:188}"/>`;}).join('');
   const PLACE='bcossm.v4.overlayPlace';
+  let chosen=null;
   if(id!==null){box.style.width='min(300px,40vw)';$('more').hidden=true;place(12,12+slot*110);}
-  else try{const at=JSON.parse(localStorage.getItem(PLACE));if(Number.isFinite(at?.x)&&Number.isFinite(at?.y))place(at.x,at.y);}catch{}
+  else try{const at=JSON.parse(localStorage.getItem(PLACE));if(Number.isFinite(at?.x)&&Number.isFinite(at?.y))chosen=at;}catch{}
+  const fit=()=>{if(chosen)place(chosen.x,chosen.y);};
+  fit();
+  // Also when the label or the compact controls make it larger
+  if(id===null){window.addEventListener('resize',fit);new ResizeObserver(fit).observe(box);}
   function place(left,top){
-    left=Math.min(Math.max(0,left),innerWidth-40);top=Math.min(Math.max(0,top),innerHeight-40);
+    // Completely in view, also while it is hidden and has no size yet
+    const width=box.offsetWidth||Math.min(560,innerWidth*.7),height=box.offsetHeight||width*.22+20;
+    left=Math.max(0,Math.min(left,innerWidth-width));top=Math.max(0,Math.min(top,innerHeight-height));
     Object.assign(box.style,{left:left+'px',top:top+'px',bottom:'auto',transform:'none'});
     return {x:left,y:top};
   }
@@ -818,7 +825,7 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     const r=box.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
     let at=null;
     $('grip').onpointermove=m=>{at=place(m.clientX-dx,m.clientY-dy);};
-    $('grip').onpointerup=()=>{$('grip').onpointermove=$('grip').onpointerup=null;if(at&&id===null)try{localStorage.setItem(PLACE,JSON.stringify(at));}catch{}};
+    $('grip').onpointerup=()=>{$('grip').onpointermove=$('grip').onpointerup=null;if(at&&id===null)chosen=at;if(at&&id===null)try{localStorage.setItem(PLACE,JSON.stringify(at));}catch{}};
   };
   $('hide').onclick=()=>{api.enabled=false;onToggle?.(false);};
   let onToggle=null,onMore=null,alive=true,shownItems='';
@@ -851,6 +858,8 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     /** Another machine to show while this player has none: a function that returns {p,lo,hi,label} or null. */
     follow(f){follow=f;},
     clear(){real=null;},
+    /** Back to the standard place at the bottom. */
+    reset(){chosen=null;try{localStorage.removeItem(PLACE);}catch{}Object.assign(box.style,{left:'',top:'',bottom:'',transform:''});},
     get enabled(){return enabled;},
     set enabled(on){enabled=on;if(id===null)try{localStorage.setItem(KEY,on?'on':'off');}catch{}},
     set onmore(f){onMore=f;},
@@ -1445,7 +1454,12 @@ overlay.follow(()=>{
   const by=session?.guest?session.by:shares.get(id)?.by;
   return {p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of #'+id+' · live'+(by?' · controlled by '+(by===game.me?'you':nameOf(by)):'')};
 });
-$('#overlay').onchange=()=>overlay.enabled=$('#overlay').checked;
+$('#overlay').onchange=()=>{
+  overlay.enabled=$('#overlay').checked;
+  if(!overlay.enabled)return;
+  overlay.reset();
+  if(!live&&followed===null)note('The overlay appears once your OSSM is connected and reports its position.');
+};
 overlay.ontoggle=on=>$('#overlay').checked=on;
 $('#hostStop').onclick=cancelHost;
 function hostPlay(){

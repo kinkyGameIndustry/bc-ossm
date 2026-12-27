@@ -32,6 +32,7 @@ The machine **stops** when you leave the room, close or reload the page, lose th
 | A player cannot operate the machine | Check the version, audience, temporary access, permissions, activation timer and [whose turn it is](Wheel-of-Fortune.md). |
 | Voting will not start | Start sharing and check that the device offers at least two patterns. |
 | Guest is still waiting | Check the invitation expiry and all [reply parts](Guest-page.md). Some networks block direct connections. |
+| No overlay | Select **Connect** first; after a reload you always connect again. An uncalibrated machine may not report a position yet. Then turn **Show OSSM overlay in the game** off and on: it returns to the bottom of the screen. |
 | Overlay remains after STOP | The last position may remain visible. Select **Disconnect** to end updates. Hide the overlay locally with **×**. |
 
 Still having trouble? Include the version, browser, steps and exact error message when [reporting an issue on GitHub](https://github.com/kinkyGameIndustry/bc-ossm/issues). Remove keys, codes, invitation links, IP addresses and identifying information from text and screenshots first.

@@ -1,4 +1,4 @@
-BC OSSM 3.3.0 · Bondage Club R135
+BC OSSM beta 0.3 · Bondage Club R135
 
 BC OSSM mirrors supported interactions between your character and other players on a real OSSM Next Gen fuck machine, and lets players you choose control it. Only enable what you want to use.
 
@@ -11,18 +11,19 @@ Saved settings are stored unencrypted in this browser, so other add-ons on the s
 The panel shows who operates the machine. If the M5 or another app has control, select Take over. If the machine is not calibrated, select Calibrate twice while the full travel range is clear. Machine options appear only while you are connected to your own OSSM.
 
 Motion
-Test unloaded and keep the physical emergency stop within reach. In a room, select the modes, choose a pattern and set depth, stroke length, maximum speed and duration. Stroke length cannot exceed depth. Changing them while active takes effect without stopping.
-Fuck machine follows the in-game machine. Anal, Vaginal and Dick stroke respond to supported activities or item changes with timed pulses. The highest active speed applies. The game cannot distinguish every movement or contact, so timing is approximate.
-Activate allows movement for the time you choose, from 1 to 30 minutes. STOP or Escape stops motion and ends sharing. Verify standstill yourself.
+Test unloaded and keep the physical emergency stop within reach. In a room, select the modes, choose a pattern and set depth, stroke length, maximum speed and duration. Stroke length cannot exceed depth. Changes to depth, stroke and maximum speed are sent while active. Duration applies to the next pulse. Manual mode requires a speed limit of at least 2%. Lowering it further during manual control requests a full stop.
+Only the Fuck machine mode follows the in-game machine continuously. Anal, Vaginal and Dick stroke respond to supported activities or item changes with timed pulses. The highest active speed applies. The game cannot distinguish every movement or contact, so timing is approximate.
+Activate allows movement for the time you choose, from 1 to 30 minutes. The owner’s STOP or Escape requests a full stop and revokes shared controls, camera and chat. Wait for the device to report standstill. If the connection fails, standstill may be unknown. Always verify standstill yourself. A full stop can require calibration and activation again.
+A guest’s STOP or Stop motion cancels that guest’s commands. Other players or game actions may still cause motion. Cancelling an ongoing manual move requests a full device stop because a pause can let the move finish. Stop sharing withdraws room controls, camera and chat. Your selected game modes can remain active.
 
 In-game fuck machine
-In the item menu of the fuck machine, the Position selector switches between Vaginal and Anal. Characters without a vagina always use Anal, so the machine can be used on every character. Other players with the add-on see the in-game machine follow your real OSSM: the depth is fully in, the stroke is how far it comes out.
+In the item menu of the fuck machine, the Position selector switches between Vaginal and Anal. Characters without a vagina always use Anal, so the machine can be used on every character. Other players with the add-on see the in-game machine follow your real OSSM. Depth marks the deepest point and stroke determines how far it comes out.
 
 Overlay
-The overlay shows the rail and where the rod is right now, within your depth and stroke limits. Drag ✥ to move it, select × to hide it, or use Show OSSM overlay in the game.
+While connected in a room, the add-on sends position, depth and stroke to the entire room, including after STOP and when control sharing is off. Disconnect to end these updates. Position updates grant no control. The overlay displays the latest known position and limits. Remote displays are delayed. Drag ✥ to move it, select × to hide it, or use Show OSSM overlay in the game.
 
 Share controls
-For consenting adults only. Who can control: everyone in the room, friends only or only a player you invite. Blocked and ghosted players never have access. Select Start sharing and Activate.
-Players with the add-on can choose a pattern, set the speed, start and stop it, and drag the manual position between out and deep. Your depth, stroke length and maximum speed always apply. With Take turns, players control one after another for the time you choose.
-Invite one player: compatible players get an in-game invitation and can control after accepting. After three seconds without a response the add-on whispers a guest link. Guests without the add-on open the link, select Connect and whisper each reply part back separately, then you enter the six-digit code they whisper. Guest links expire after five minutes; in-game invitations after 90 seconds. Revoke ends the session.
+For consenting adults only. Choose everyone in the room, friends only or one invited player. Blocking or ghosting ends access to controls, video and chat. For the room or friends, select Start sharing and Activate. For invitations, activate after the guest is approved. All participants should use version 3.3.1 for shared controls.
+Players with the add-on can choose a pattern, set the speed, start and stop it, and drag the manual position between out and deep. The host sets the limits. Dragging replaces your current pattern. Select Start pattern again to restart. Switching players, hiding the tab or pressing Escape cancels your remote commands. If camera settings change, viewers must rejoin. With Take turns, players control one after another for the time you choose.
+When you invite one player, compatible players get an in-game invitation and can control after accepting. After three seconds without a response the add-on whispers a guest link. Guests without the add-on open the link, select Connect and whisper each reply part back separately, then you enter the six-digit code they whisper. Guest links expire after five minutes; in-game invitations after 90 seconds. Revoke ends the session.
 Direct connections use Cloudflare STUN and may expose your IP address. Session codes contain network information, so share them privately. Some networks block direct connections.

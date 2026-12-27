@@ -4,7 +4,7 @@ if(!['https://bondage-europe.com','https://www.bondage-europe.com'].includes(loc
 if(typeof GameReadyState==='undefined')return alert('Open Bondage Club R135 first.');
 await GameReadyState.load;
 if(document.getElementById('bcossm'))return;
-const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'3.3.0'});
+const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'0.3-beta'});
 const ICON='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E';
 
 // Byte helpers that work the same in Node and in the browser (no Buffer).
@@ -366,28 +366,37 @@ function equipment(items){
 function connectMachine({url,key,code},take,tell,onClose){
     let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null,patterns=[],current=null,manual=0,canMove=false,pace=0;
     // What the machine really does: its safety limits (fractions of the rail) and the pattern state it reports
+    let target=null;
     let safety={depth:1,stroke:1,speed:1},reported=null;
     const opened=Date.now();
-    let last=opened,ping=0,closed=false;
+    let last=opened,ping=0,closed=false,stopping=false;
     const send=m=>{if(crypto&&ws.readyState===1)ws.send(crypto.encrypt(JSON.stringify(m)));};
+    function clearMotion(){
+      speed=pace=manual=0;started=false;current=target=null;
+    }
     function halt(){
       if(auth)send({type:'stop'});
-      deadline=0;speed=0;started=false;home=0;
+      deadline=home=0;clearMotion();
+    }
+    function stopManual(){
+      // Firmware pause can finish the last target. An explicit cancellation must abort it.
+      stopping=true;halt();tell({manualAborted:true});
     }
     function finish(error,busy=false){
       if(closed)return;
       closed=true;clearInterval(timer);
       try{halt();}catch{}
+      if(stopping||auth)error=(error?error+' · ':'')+'Standstill unknown. Verify on the device.';
       if(error)tell({error,busy,operator:busy&&machine&&!machine.you?machine.operator:null});
       ws?.close();onClose();
     }
     function still(){
-      return auth&&machine&&!machine.moving&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&
+      return auth&&!stopping&&machine&&machine.moving===false&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&
         (['paused','ready'].includes(machine.state)||machine.fault==='homing_failed');
     }
     const ready=()=>still()&&machine.homed===true&&!machine.fault;
     // Activating needs control of a calibrated machine; the first movement still waits for a standstill
-    const armable=()=>auth&&machine&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&machine.homed===true&&!machine.fault;
+    const armable=()=>auth&&!stopping&&machine&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&machine.homed===true&&!machine.fault;
     const canHome=()=>still()&&!machine.homed&&!home&&Number.isInteger(none);
     const timer=setInterval(()=>{
       const now=Date.now();
@@ -395,16 +404,24 @@ function connectMachine({url,key,code},take,tell,onClose){
       if(now-last>850||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Connection or session timed out');
       if(home&&now>=home)return finish('Calibration timed out');
       if(auth&&now-ping>=450){send({type:'ping'});ping=now;}
-      tell({operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!armable(),canHome:!!canHome(),state:!auth?'Connecting…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
+      tell({operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!armable(),canHome:!!canHome(),state:!auth?'Connecting…':stopping?'Stop requested…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
     },150);
     function command(m){
       if(closed)return;
       try{
         const now=Date.now();
-        if(m.type==='stop'){halt();return;}
+        if(m.type==='stop'){
+          if(!auth)return finish('Control not established.');
+          stopping=true;halt();return;
+        }
+        if(manual&&(m.type==='cancel'||m.type==='disarm'))return stopManual();
+        if(m.type==='cancel'){
+          if(auth&&deadline&&speed)send({type:'pause'});
+          clearMotion();return;
+        }
         if(m.type==='disarm'){
           if(auth&&deadline)send({type:'pause'});
-          speed=0;started=false;deadline=0;return;
+          clearMotion();deadline=0;return;
         }
         if(Math.abs(now-m.time)>600||!Number.isFinite(m.time)||now-last>850)return finish('Expired command');
         last=now;
@@ -422,34 +439,44 @@ function connectMachine({url,key,code},take,tell,onClose){
         if(m.type==='limits'){
           // New limits while active: the machine follows them without stopping
           if(!deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth)return;
+          if(manual&&m.max<2)return stopManual();
+          const retarget=manual&&(pace>m.max||limits.depth!==m.depth||limits.stroke!==m.stroke);
           limits={...limits,depth:m.depth,stroke:m.stroke,max:m.max};
-          if(speed>m.max)speed=m.max;
-          if(speed||manual)send({type:'set',depth:m.depth/100,stroke:m.stroke/100,...(speed?{speed:speed/100}:{})});
+          speed=Math.min(speed,m.max);pace=Math.min(pace,m.max);
+          if(speed||manual)send({type:'set',depth:m.depth/100,stroke:m.stroke/100,speed:(manual?pace:speed)/100});
+          // Manual velocity is sampled when the target is submitted.
+          if(retarget){
+            target=Math.max((m.depth-m.stroke)/100,Math.min(m.depth/100,target));
+            send({type:'move',position:target});manual=now;
+          }
           return;
         }
         if(m.type==='move'){
           // A manual position, as a fraction of the stroke: 0 shallowest, 1 deepest. The firmware keeps it within the stroke too.
-          if(!deadline||!canMove||!Number.isFinite(m.position)||m.position<0||m.position>1||!Number.isInteger(m.speed)||m.speed<1||m.speed>limits.max)return;
+          if(!deadline||now>=deadline||!canMove||limits.max<2||!Number.isFinite(m.position)||m.position<0||m.position>1||!Number.isInteger(m.speed)||m.speed<1||m.speed>limits.max)return;
           if(!manual&&!speed&&!ready())return;
           if(!manual||m.speed!==pace)send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:0});
           const shallow=(limits.depth-limits.stroke)/100;
-          send({type:'move',position:Math.round((shallow+m.position*limits.stroke/100)*1000)/1000});
-          manual=now;pace=m.speed;speed=0;started=false;current=null;return;
+          target=Math.round((shallow+m.position*limits.stroke/100)*1000)/1000;
+          send({type:'move',position:target});
+          manual=now;pace=m.speed;speed=0;started=false;current=null;return true;
         }
         if(m.type!=='tick'||!deadline)return;
         if(now>=deadline||!Number.isInteger(m.speed)||m.speed<0||m.speed>limits.max)return finish('Invalid speed');
         const want=Number.isInteger(m.pattern)&&patterns.some(p=>p.idx===m.pattern)?m.pattern:pattern;
         // Manual moves hold their position for a moment before a pause
-        if(manual&&!m.speed&&now-manual<1500)return;
+        if(manual&&!m.speed&&(now-manual<1500||seen<manual||machine?.moving!==false))return;
         if(speed===m.speed&&(!m.speed||want===current)&&!manual)return;
-        if(!m.speed){send({type:'pause'});started=false;manual=0;current=null;}
+        if(!m.speed){send({type:'pause'});if(manual)tell({manualDone:true});clearMotion();}
         else if(!speed&&!manual){
           if(!ready())return;
           send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:0});
-          send({type:'play',pattern:want});current=want;
+          // Some v2 engines ignore play for the already selected paused pattern.
+          send(machine.state==='paused'&&machine.pattern===want?{type:'resume'}:{type:'play',pattern:want});
+          current=want;
         }else if(manual||want!==current){
           send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100});
-          send({type:'play',pattern:want});current=want;manual=0;
+          send({type:'play',pattern:want});current=want;manual=pace=0;target=null;tell({manualDone:true});
         }else send({type:'set',speed:m.speed/100});
         speed=m.speed;
       }catch{finish('Invalid command');}
@@ -492,7 +519,11 @@ function connectMachine({url,key,code},take,tell,onClose){
           tell({motion:Math.min(1,Math.max(0,(msg.position-rail[0])/(rail[1]-rail[0]))),depth,stroke,manual:!!manual});
         }
         if(msg.type==='machine'){
+          if(Number.isInteger(machine?.seq)&&Number.isInteger(msg.seq)&&msg.seq<=machine.seq)return;
           machine=msg;seen=Date.now();
+          if(stopping&&msg.moving===false&&!msg.fault&&['paused','ready'].includes(msg.state)){
+            stopping=false;tell({standstill:true});
+          }
           if(home){
             if(!msg.you&&msg.operator!=='free')return finish('Someone else took control');
             if(msg.state==='homing')homing=true;
@@ -709,6 +740,9 @@ const note=t=>$('#note').textContent=t;
 let credentials,game={room:''},heartbeat=0;
 const room=()=>now()-heartbeat<850&&game.room||'';
 const present=id=>game.people?.some(c=>c.MemberNumber===id);
+const blocked=id=>game.blocked?.includes(id)||Player?.BlackList?.includes(id)||Player?.GhostList?.includes(id);
+const eligible=id=>!!room()&&present(id)&&!blocked(id);
+const validSession=s=>session===s&&!!s&&!document.hidden&&room()===scope&&eligible(s.id)&&now()<s.until;
 const storeName='bcossm.v4.connection';
 function clearInputs(){
   for(const id of ['secret','pin'])$('#'+id).value='';
@@ -750,10 +784,16 @@ $('#forget').onclick=()=>{
 };
 const value=id=>Number($('#'+id).value);
 function halt(message,hard=false){
-  const running=armed;armed=0;pulses={};if(running||hard)transmit({type:hard?'stop':'disarm'});note(message);
+  const running=armed;
+  armed=0;pulses={};resetRemote();requested=0;
+  if(session?.activeControl)session.refresh=0;
+  if(hard&&socket){drive=canHome=false;machineState='Stop requested…';}
+  note(hard&&socket?[message,'Stop requested. Verify standstill.'].filter(Boolean).join(' · '):message);
+  if(running||hard)transmit({type:hard?'stop':'disarm'});
 }
-function stop(message='Stopped'){
-  halt(message,true);sharing=false;revoke();dismiss();
+function stop(message=''){
+  halt(message,true);
+  cancelHost();endSharing();revoke();dismiss();leaveRoom(true);
 }
 $('#stop').onclick=()=>stop();
 
@@ -800,12 +840,12 @@ function stick(el){
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
   const at=e=>{const r=el.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-20)/280*100;el.oninput?.();};
   el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
-  el.onpointerup=el.onpointercancel=()=>{el.onpointermove=null;};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
   el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
   draw();
 }
 stick($('#hostSpot'));stick($('#guestSpot'));
-let machineState='Offline',operator=null,requested=0,patternList=[],canManual=false,live=null,manualAt=-Infinity;
+let machineState='Offline',operator=null,requested=0,patternList=[],canManual=false,live=null;
 /** Fills a pattern list, keeping the choice when it is still there. */
 function fillPatterns(select,list,chosen){
   if(!Array.isArray(list))return;
@@ -818,16 +858,52 @@ function fillPatterns(select,list,chosen){
   if(chosen!==undefined&&document.activeElement!==select&&ui.activeElement!==select&&list.some(p=>p.idx===chosen))select.value=String(chosen);
 }
 const chosenPattern=()=>Number.isInteger(Number($('#pattern').value))&&$('#pattern').value!==''?Number($('#pattern').value):undefined;
-/** A manual position from this player or someone allowed: 0 shallowest, 1 deepest within the stroke. */
-function manualMove(position,power,who){
-  if(!armed||!socket||!canManual||!Number.isFinite(position)||position<0||position>1||!Number.isInteger(power)||power<1||power>100)return;
-  manualAt=now();
-  transmit({type:'move',position,speed:Math.max(1,Math.round(power/100*value('speed')))});
-  seen((who?'Manual control by #'+who:'Manual')+' · '+Math.round(position*100)+'%');
+// Remote pulses are independent of game actions, including when both use the same mode.
+const remotePulses=new Map();
+let manualOwner=null,manualUntil=0,activation=0,activatedAt=0;
+function resetRemote(){
+  manualOwner=null;manualUntil=0;remotePulses.clear();nextMove.clear();
 }
-/** A pattern chosen by someone allowed to control. */
+function remotePulse(id,kind,factor,ms){
+  if(armed<=now())return;
+  remotePulses.set(id,{kind,factor,end:now()+ms});
+}
+function strengthAt(time){
+  if(armed<=time||time<manualUntil)return 0;
+  let strength=modes.has('machine')?game.items.machine:0;
+  for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
+  for(const p of remotePulses.values())if(p.end>time)strength=Math.max(strength,p.factor);
+  return strength;
+}
+function manualMove(position,power,who){
+  if(armed<=now()||!socket||!canManual||!Number.isFinite(position)||position<0||position>1||!Number.isInteger(power)||power<1||power>100)return;
+  if(value('speed')<2){remoteStop(who);return seen('Manual movement requires a maximum speed of at least 2%.');}
+  remotePulses.delete(who);
+  const accepted=transmit({type:'move',position,speed:Math.max(2,Math.round(power/100*value('speed')))});
+  if(!accepted){
+    if(manualOwner===null&&!strengthAt(now()))transmit({type:'cancel'});
+    return seen('Manual command skipped. Wait for standstill and try again.');
+  }
+  manualOwner=who;manualUntil=now()+1500;
+  seen('Manual control by #'+who+' · '+Math.round(position*100)+'%');
+}
 function remoteStop(id){
-  delete pulses.guest;delete pulses.manual;manualAt=-Infinity;seen('#'+id+' stopped motion');
+  const hadPulse=remotePulses.delete(id),manual=manualOwner===id;
+  nextMove.delete(id);
+  if(!manual&&!hadPulse)return;
+  if(manual){manualOwner=null;manualUntil=0;}
+  // Explicit cancellation must not wait for the manual hold or the next 150 ms tick.
+  const other=manualOwner!==null||strengthAt(now())>0;
+  if(manual||!other)transmit({type:'cancel'});
+  seen('Commands from #'+id+' cancelled.'+(other&&armed?' Another motion source remains active.':''));
+}
+function endSharing(){
+  if(!sharing)return;
+  sharing=false;turn=null;joined.clear();
+  const manual=manualOwner!==null,active=remotePulses.size>0;
+  resetRemote();
+  if(manual||active&&!strengthAt(now()))transmit({type:'cancel'});
+  closeViewers();
 }
 function remotePattern(id,idx){
   if(!patternList.some(p=>p.idx===idx))return;
@@ -836,11 +912,12 @@ function remotePattern(id,idx){
 }
 const OPERATORS={you:'You',free:'Nobody',m5:'M5 remote',ble:'Bluetooth remote',viewer:'Live viewer (ossm.local)',ost:'OSSM Streaming Tools',app:'Another app',unknown:'Unknown'};
 function transmit(data){
-  if(socket)try{socket.command({...data,time:Date.now()});}catch{socket.close();}
+  if(socket)try{return socket.command({...data,time:Date.now()});}catch{socket?.close();}
 }
 function disconnect(){
   socket=null;drive=canHome=false;sharing=false;machineState='Offline';
-  if(armed||session){armed=0;pulses={};revoke();dismiss();}
+  armed=0;pulses={};resetRemote();revoke();dismiss();closeViewers();
+  live=null;machineConnected(false);overlay.clear();
 }
 $('#connect').onclick=()=>{
   if(socket){operator=null;stop();socket?.close();return;}
@@ -858,6 +935,14 @@ function connect(take){
   catch(e){$('#settings').open=true;return note(e.message);}
   machineState='Connecting…';
   socket=connectMachine(credentials,take,m=>{
+    if(m.manualDone){manualOwner=null;manualUntil=0;return;}
+    if(m.manualAborted){
+      drive=canHome=false;armed=requested=0;pulses={};resetRemote();
+      machineState='Stop requested…';note('Manual stop requested. Verify standstill before recalibrating.');
+      if(session?.activeControl)session.refresh=0;
+      return;
+    }
+    if(m.standstill){note('Stopped · standstill reported by device.');return;}
     if('motion' in m){
       live={depth:m.depth,stroke:m.stroke};
       machineMotion({position:m.motion,depth:m.depth,stroke:m.stroke});
@@ -869,28 +954,32 @@ function connect(take){
   },disconnect);
 }
 $('#arm').onclick=()=>{
-  if(armed)return halt('Paused');
+  if(armed)return halt('Pause requested');
   if(!drive||!socket||!room()||document.hidden||(!modes.size&&!session?.activeControl&&!sharing))return note(canHome?'Calibrate first.':'Connect, enter a room and select a mode or share your controls.');
   if(value('length')>value('depth'))return note('Stroke length cannot exceed depth.');
   transmit({type:'arm',depth:value('depth'),stroke:value('length'),max:value('speed'),minutes:value('minutes')});
-  previous=game.items;armed=now()+value('minutes')*60000;note('Active. Game actions can now trigger movement.');
+  if(!socket)return;
+  activation++;activatedAt=now();
+  if(session?.activeControl)session.refresh=0;
+  previous=game.items;armed=activatedAt+value('minutes')*60000;note('Active. Game actions can now trigger movement.');
 };
-function pulse(key,factor,ms=value('duration')*1000){
-  if(armed>now()&&(['guest','manual','test'].includes(key)||modes.has(key)))pulses[key]={factor,end:now()+ms};
+function pulse(key,factor,ms=value('duration')*1000,from=null){
+  if(armed>now()&&(key==='test'||modes.has(key)))pulses[key]={factor,end:now()+ms,from};
 }
 function allowed(id){
-  if(game.blocked?.includes(id))return false;
+  if(!eligible(id))return false;
   if(session?.id===id&&session.activeControl)return true;
   const who=$('#access').value;
   return who==='room'||who==='friends'&&!!game.friends?.includes(id);
 }
 /** A move from a guest or another player: one of the active modes, or a short one without a mode. */
 function remoteMove(id,m){
+  if(armed<=now())return;
   if(m.play===true){
     if(!Number.isInteger(m.power)||m.power<1||m.power>100)return;
     if(Number.isInteger(m.pattern)&&String(m.pattern)!==$('#pattern').value)remotePattern(id,m.pattern);
-    if(!pulses.guest||pulses.guest.factor!==m.power/100)seen('#'+id+' plays at '+m.power+'%'+(armed?' · moving':' · click Activate first'));
-    manualAt=-Infinity;pulse('guest',m.power/100,4500);return;
+    if(remotePulses.get(id)?.factor!==m.power/100)seen('#'+id+' plays at '+m.power+'%'+(armed?' · moving':' · click Activate first'));
+    manualOwner=null;manualUntil=0;remotePulse(id,'play',m.power/100,4500);return;
   }
   if(Number.isInteger(m.pattern))return remotePattern(id,m.pattern);
   if(Number.isFinite(m.move))return manualMove(m.move,m.power,id);
@@ -898,7 +987,7 @@ function remoteMove(id,m){
   if(now()<(nextMove.get(id)??0))return;
   nextMove.set(id,now()+400);
   seen('Remote control by #'+id+(m.mode?' → '+MODES[m.mode]:'')+(armed?' · moving':' · click Activate first'));
-  pulse(m.mode||'guest',m.power/100,m.mode?undefined:1000);
+  remotePulse(id,'pulse',m.power/100,m.mode?value('duration')*1000:1000);
 }
 /** With turns on, players with the add-on control one after another, in the order they joined. */
 function rotate(){
@@ -911,7 +1000,8 @@ function rotate(){
 }
 function newTurn(id,length=0){
   // The one whose turn ended stops moving the machine
-  delete pulses.guest;manualAt=-Infinity;
+  if(turn)remoteStop(turn.id);
+  if(id!==null)for(const other of [...remotePulses.keys(),manualOwner])if(other!==null&&other!==id)remoteStop(other);
   turn=id===null?null:{id,ends:now()+length,wall:Date.now()+length};
   if(turn)seen('Turn of '+(game.people.find(c=>c.MemberNumber===id)?.Name??'')+' #'+id+' · '+length/1000+' s');
 }
@@ -919,7 +1009,7 @@ function newTurn(id,length=0){
 function announce(time){
   for(const id of told.keys())if(!present(id))told.delete(id);
   if(time-lastTold<250||!room())return;
-  const offer=JSON.stringify({modes:[...modes],active:!!armed,limits:limitsFor(),patterns:patternList,pattern:chosenPattern(),manual:canManual,...roomOffer(),...(turn?{turn:{id:turn.id,ends:turn.wall,length:value('turns')}}:{})});
+  const offer=JSON.stringify({activation,modes:[...modes],active:!!armed,limits:limitsFor(),patterns:patternList,pattern:chosenPattern(),manual:canManual,...roomOffer(),...(turn?{turn:{id:turn.id,ends:turn.wall,length:value('turns')}}:{})});
   for(const {MemberNumber:id} of game.people){
     if(id===game.me)continue;
     const want=sharing&&allowed(id)?offer:undefined;
@@ -941,64 +1031,108 @@ function showShares(){
     list.replaceChildren(...[...shares.keys()].map(id=>new Option((game.people.find(c=>c.MemberNumber===id)?.Name??'')+' · #'+id,id)));
     if(shares.has(Number(old)))list.value=old;
   }
-  const s=shares.get(Number(list.value));
+  const id=Number(list.value),s=shares.get(id);
+  if(hostTarget&&!matchesHost(hostTarget))cancelHost();
+  if(watching&&(watching.id!==id||watching.key!==s?.key))leaveRoom(true);
   if(!s)return;
   fillPatterns($('#hostPattern'),s.patterns,s.pattern);
   $('#hostPattern').parentElement.hidden=!s.patterns.length;$('#hostSpot').parentElement.hidden=!s.manual;
   const mine=!s.turn||s.turn.id===game.me,left=s.turn?Math.max(0,Math.ceil((s.turn.ends-Date.now())/1000)):0;
   const whose=s.turn&&!mine?(game.people.find(c=>c.MemberNumber===s.turn.id)?.Name??'')+' #'+s.turn.id:'';
-  if(!mine)hostPlaying=false;
-  for(const id of ['hostPlay','hostPattern'])$('#'+id).disabled=!mine;
-  $('#hostSpot').style.pointerEvents=mine?'':'none';$('#hostSpot').style.opacity=mine?'':'.4';
+  if(!mine||!s.active)cancelHost();
+  for(const id of ['hostPlay','hostPattern'])$('#'+id).disabled=!mine||!s.active;
+  $('#hostSpot').style.pointerEvents=mine&&s.active?'':'none';$('#hostSpot').style.opacity=mine&&s.active?'':'.4';
   $('#hostInfo').textContent=(!s.active?'Waiting for this player to select Activate.':mine?'Active. Your clicks move their machine.':'Turn of '+whose+'. Wait for your turn.')+
     (s.turn&&mine?' · Your turn: '+left+' s left':s.turn?' · '+left+' s left':'');
 }
-function command(body){
-  const id=Number($('#hosts').value),s=shares.get(id);
-  if(!s)return;
-  relay({id,key:s.key},'cmd',JSON.stringify(body));
-
+// Pin every delayed send and keepalive to the player, share and activation that started it.
+let hostTarget=null,hostPlaying=false,hostAlive=0,hostSent=0,hostLater=null;
+let guestPlaying=false,guestAlive=0,guestSent=0,guestLater=null;
+function matchesHost(target){
+  const s=shares.get(target.id);
+  return !document.hidden&&eligible(target.id)&&Number($('#hosts').value)===target.id&&
+    s?.active&&s.key===target.key&&s.activation===target.activation&&
+    (s.turn?.ends===target.turn&&(!s.turn||s.turn.id===game.me));
 }
-$('#hosts').onchange=showShares;
+function selectHost(){
+  const id=Number($('#hosts').value),s=shares.get(id);
+  if(!s)return null;
+  const target={id,key:s.key,activation:s.activation,turn:s.turn?.ends};
+  if(!matchesHost(target))return null;
+  if(hostTarget&&!matchesHost(hostTarget))cancelHost();
+  return hostTarget??=target;
+}
+function command(target,body){
+  if(target&&hostTarget===target&&matchesHost(target))
+    relay(target,'cmd',JSON.stringify({...body,activation:target.activation,turn:target.turn}));
+}
+function cancelHost(){
+  const target=hostTarget;
+  hostTarget=null;hostPlaying=false;clearTimeout(hostLater);hostLater=null;
+  $('#hostSpot').onpointermove=null;
+  if(target)relay(target,'cmd',JSON.stringify({stop:true,activation:target.activation}));
+}
+function cancelGuest(){
+  guestPlaying=false;clearTimeout(guestLater);guestLater=null;
+  $('#guestSpot').onpointermove=null;releaseHold();
+}
+$('#hosts').onchange=()=>{cancelHost();showShares();};
 $('#overlay').checked=overlay.enabled;
 // Players who control someone else's machine see its real position, a moment later
+let followed=null;
 overlay.follow(()=>{
-  const host=Number($('#hosts').value),id=session?.guest?session.id:shares.has(host)?host:null,v=id&&trackAt(id);
+  const host=Number($('#hosts').value);
+  if(session?.guest)followed=session.id;
+  else if(shares.has(host))followed=host;
+  // STOP ends permission to control. The separate room position feed may remain visible.
+  if(followed!==null&&!eligible(followed))followed=null;
+  const id=followed,v=id&&trackAt(id);
   return v?{p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of #'+id+' · live'}:null;
 });
 $('#overlay').onchange=()=>overlay.enabled=$('#overlay').checked;
 overlay.ontoggle=on=>$('#overlay').checked=on;
-$('#hostStop').onclick=()=>{hostPlaying=false;command({stop:true});};
-// A pattern keeps playing while the player who started it is still there
-let hostPlaying=false,hostAlive=0,guestPlaying=false,guestAlive=0;
-const hostPlay=()=>{hostAlive=now();command({play:true,power:value('hostPower'),pattern:Number($('#hostPattern').value)||0});};
-const guestPlay=()=>{guestAlive=now();guestSend({play:true,power:value('power'),pattern:Number($('#guestPattern').value)||0,stamp:session?.stamp});};
-$('#hostPlay').onclick=()=>{hostPlaying=true;hostPlay();};
-$('#guestPlay').onclick=()=>{guestPlaying=true;guestPlay();};
+$('#hostStop').onclick=cancelHost;
+function hostPlay(){
+  if(!hostTarget||!matchesHost(hostTarget))return cancelHost();
+  hostAlive=now();
+  command(hostTarget,{play:true,power:value('hostPower'),pattern:Number($('#hostPattern').value)||0});
+}
+function guestPlay(){
+  guestAlive=now();guestSend({play:true,power:value('power'),pattern:Number($('#guestPattern').value)||0,stamp:session?.stamp});
+}
+$('#hostPlay').onclick=()=>{
+  if(!selectHost())return;
+  clearTimeout(hostLater);hostPlaying=true;hostPlay();
+};
+$('#guestPlay').onclick=()=>{
+  if(!session?.active)return;
+  cancelGuest();guestPlaying=true;guestPlay();
+};
 $('#hostPower').addEventListener('change',()=>{if(hostPlaying)hostPlay();});
 $('#power').addEventListener('change',()=>{if(guestPlaying)guestPlay();});
-$('#hostPattern').onchange=()=>hostPlaying?hostPlay():command({pattern:Number($('#hostPattern').value)});
+$('#hostPattern').onchange=()=>hostPlaying?hostPlay():command(selectHost(),{pattern:Number($('#hostPattern').value)});
 // Over the game server: at most four moves a second, plus the last one
-let hostSent=0,hostLater=null;
 $('#hostSpot').oninput=()=>{
-  const v=value('hostSpot');
-  clearTimeout(hostLater);
-  hostPlaying=false;
-  const go=()=>{hostSent=now();command({move:v/100,power:value('hostPower')});};
+  const v=value('hostSpot'),target=selectHost();
+  if(!target)return;
+  clearTimeout(hostLater);hostPlaying=false;
+  const go=()=>{hostSent=now();command(target,{move:v/100,power:value('hostPower')});};
   if(now()-hostSent>=250)go();else hostLater=setTimeout(go,250-(now()-hostSent));
 };
 $('#guestPattern').onchange=()=>guestPlaying?guestPlay():guestSend({pattern:Number($('#guestPattern').value),stamp:session?.stamp});
-let guestSent=0,guestLater=null;
 $('#guestSpot').oninput=()=>{
-  const v=value('guestSpot');
-  clearTimeout(guestLater);
-  guestPlaying=false;
-  const go=()=>{guestSent=now();guestSend({move:v/100,power:value('power'),stamp:session?.stamp});};
+  const v=value('guestSpot'),s=session;
+  if(!s?.active)return;
+  clearTimeout(guestLater);releaseHold();guestPlaying=false;
+  const go=()=>{
+    if(!validSession(s)||!s.active)return;
+    guestSent=now();guestSend({move:v/100,power:value('power'),stamp:s.stamp});
+  };
   if(now()-guestSent>=60)go();else guestLater=setTimeout(go,60-(now()-guestSent));
 };
 $('#try').onclick=()=>{if(armed)pulse('test',1,1000);else note('Click Activate first.');};
 $('#shareRoom').onclick=()=>{
-  if(sharing){sharing=false;return share('Sharing stopped.');}
+  if(sharing){endSharing();return share('Sharing stopped.');}
   if(!room())return share('Enter a room first.');
   sharing=true;shareKey=crypto.randomUUID().replaceAll('-','');told.clear();joined.clear();turn=null;
   share('Sharing. Select your modes and Activate to allow movement.');
@@ -1006,7 +1140,7 @@ $('#shareRoom').onclick=()=>{
 $('#turns').onchange=()=>{if(turn)newTurn(null);};
 $('#access').onchange=()=>{
   const invited=$('#access').value==='invited';
-  halt('Access changed. Activate again.');sharing=false;revoke();
+  halt('Access changed. Activate again.');endSharing();revoke();
   $('#roomShare').hidden=invited;$('#inviteBox').hidden=!invited;share('');
 };
 function onGame(m){
@@ -1014,37 +1148,51 @@ function onGame(m){
   if(m.type==='state'){
     game=m;heartbeat=now();
     if(game.room!==scope)tick();
+    else checkAccess();
   }else if(m.type==='activity'&&room()&&present(m.other)){
     if(m.other!==game.me){partner=m.other;if(!session&&!$('#sharing').open)players();}
     const problem=!m.key?'no matching motion':!m.mine&&!allowed(m.other)?'player not allowed under Share controls':
       !modes.has(m.key)?'turn on '+MODES[m.key]:!armed?'click Activate first':'';
     seen('Detected: '+m.label+(m.key?' → '+MODES[m.key]:'')+(problem?' · '+problem:' · moving'));
-    if(!problem)pulse(m.key,m.fast?1:0.6);
+    if(!problem)pulse(m.key,m.fast?1:0.6,undefined,m.mine?null:m.other);
   }else if(m.type==='signal'&&room()&&present(m.from)){
     incoming(m.from,m.packet).catch(()=>{});
   }else if(m.type==='blocked'&&session?.id===m.id){
     revoke();share('Whispers blocked or player out of range.');
   }
 }
+function checkAccess(){
+  if(session&&!validSession(session)){
+    stop('Guest access ended');share('Session expired, blocked or guest left.');
+  }
+  if(pending&&!eligible(pending.id))dismiss();
+  for(const id of shares.keys())if(!eligible(id))shares.delete(id);
+  for(const id of joined.keys())if(!allowed(id))joined.delete(id);
+  for(const [key,p] of Object.entries(pulses))if(p.from!==null&&!allowed(p.from))delete pulses[key];
+  for(const [id,p] of remotePulses){
+    if(!allowed(id))remoteStop(id);
+    else if(p.end<=now())remotePulses.delete(id);
+  }
+  if(manualOwner!==null&&!allowed(manualOwner))remoteStop(manualOwner);
+  for(const id of viewers.keys())if(!allowed(id))closeViewer(id);
+}
 function tick(){
   const time=now(),here=room();
   if(here!==scope||time-lastTick>1500||document.hidden){
-    if(armed||session||sharing)stop('Session stopped');
-    if(scope!==here){told.clear();shares.clear();partner=null;$('#who').replaceChildren();scope=here;}
+    if(armed||session||sharing||hostTarget||watching)stop('Session stopped');
+    if(scope!==here){told.clear();shares.clear();partner=followed=null;resetTracks();$('#who').replaceChildren();scope=here;}
   }
   lastTick=time;
   if(pending&&(!here||!present(pending.id)||pending.until<time||document.hidden))dismiss();
   
-  for(const id of shares.keys())if(!present(id))shares.delete(id);
-  for(const id of joined.keys())if(!present(id))joined.delete(id);
+  checkAccess();
+  if(armed&&armed<=time)halt('Time expired');
   rotate();showShares();viewersTick();announce(time);
   if(session?.activeControl&&session.dc.readyState==='open'&&time>=session.refresh){
     session.refresh=time+350;
-    session.dc.send(JSON.stringify({stamp:time,modes:[...modes],limits:limitsFor(requested),patterns:patternList,pattern:chosenPattern(),manual:canManual}));
+    session.dc.send(JSON.stringify({stamp:time,activation,active:!!armed,modes:[...modes],limits:limitsFor(requested),patterns:patternList,pattern:chosenPattern(),manual:canManual}));
   }
-  if(session&&(!present(session.id)||time>=session.until)){stop('Guest left or session expired');share('Session expired or guest left.');}
-  if(armed&&armed<=time)halt('Time expired');
-  let strength=0;
+
   if(armed){
     const current=game.items;
     for(const k of ['anal','vaginal']){
@@ -1052,11 +1200,8 @@ function tick(){
       if(!current[k].length&&previous[k].length)delete pulses[k];
     }
     previous=current;
-    if(modes.has('machine')||modes.has(current.zone))strength=current.machine;
-    for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
-
   }
-  if(now()-manualAt<1500)strength=0;
+  const strength=strengthAt(time);
   requested=Math.round(strength*value('speed'));
   transmit({type:'tick',speed:requested,pattern:chosenPattern()});
   $('#connect').textContent=socket?'Disconnect':'Connect';
@@ -1064,9 +1209,8 @@ function tick(){
   $('#own').hidden=$('#arm').hidden=$('#stop').hidden=!socket;
   machineConnected(!!socket);
   if(socket&&live&&own.at)overlay.real(own.p,live.depth-live.stroke,live.depth,'Your OSSM · live');
-  if(hostPlaying&&(!shares.has(Number($('#hosts').value))))hostPlaying=false;
   if(hostPlaying&&time-hostAlive>2000)hostPlay();
-  if(guestPlaying&&!session?.guest)guestPlaying=false;
+  if(guestPlaying&&!session?.guest)cancelGuest();
   if(guestPlaying&&time-guestAlive>1000)guestPlay();
   $('#hostPlay').textContent=hostPlaying?'Playing · update':'Start pattern';$('#guestPlay').textContent=guestPlaying?'Playing · update':'Start pattern';
   if(session&&!session.guest&&session.live&&session.dc?.readyState==='open'){const track=takeTrack('guest');if(track)session.dc.send(JSON.stringify({track}));}
@@ -1074,7 +1218,7 @@ function tick(){
   if(operator){op.querySelector('b').textContent=OPERATORS[operator]??OPERATORS.app;op.className=operator==='you'?'you':['free','unknown'].includes(operator)?'':'other';}
   $('#home').hidden=!canHome;$('#shareRoom').textContent=sharing?'Stop sharing':'Start sharing';
   $('#arm').textContent=armed?'Pause':'Activate';
-  $('#state').textContent=machineState+(armed?' · '+Math.ceil((armed-time)/1000)+' s · requested '+Math.round(strength*value('speed'))+'%':' · Inactive');
+  $('#state').textContent=machineState+(armed?' · '+Math.ceil((armed-time)/1000)+' s · requested '+requested+'%':' · Inactive');
   $('#open span').textContent=pending?'Invitation':(session?.stream?'● CAM · ':'')+(sharing?'Sharing · ':'')+'OSSM'+(armed?' · ON':'');
 }
 function players(){
@@ -1083,7 +1227,7 @@ function players(){
   sel.replaceChildren(new Option('Choose a player',''));
   if(!room())return;
   for(const c of game.people){
-    if(c.MemberNumber&&c.MemberNumber!==game.me)sel.add(new Option(c.Name+' · #'+c.MemberNumber,c.MemberNumber));
+    if(c.MemberNumber&&c.MemberNumber!==game.me&&!blocked(c.MemberNumber))sel.add(new Option(c.Name+' · #'+c.MemberNumber,c.MemberNumber));
   }
   if(present(old))sel.value=String(old);
 }
@@ -1093,7 +1237,8 @@ const share=t=>$('#share').textContent=t;
 function revoke(){
   const s=session;
   if(!s)return;
-  clearTimeout(s.probe);releaseHold();resetMini();session=null;
+  clearTimeout(s.probe);cancelGuest();resetMini();session=null;
+  if(s.activeControl)remoteStop(s.id);
   $('#exchange').hidden=true;$('#reply').value=$('#ticket').value='';
   if(!s.external&&!s.remoteEnd&&s.dc?.readyState!=='open')relay(s,'end');
   s.stream?.getTracks().forEach(t=>t.stop());
@@ -1111,7 +1256,7 @@ function log(t){
   const el=$('#log');el.textContent=(el.textContent+'\n'+t).slice(-1800);el.scrollTop=el.scrollHeight;
 }
 function receive(s,raw){
-  if(session!==s||typeof raw!=='string'||raw.length>2000)return;
+  if(!validSession(s)||typeof raw!=='string'||raw.length>2000)return;
   let m;try{m=JSON.parse(raw);}catch{return;}
   if(!m)return;
   if(!s.guest&&!s.code&&typeof m.code==='string'&&/^\d{6}$/.test(m.code)){
@@ -1125,15 +1270,15 @@ function receive(s,raw){
   if(s.chat&&typeof m.text==='string')log('Guest · '+m.text.slice(0,250));
   if(!s.activeControl)return;
   if(m.stop===true)return remoteStop(s.id);
-  if(m.release===true){delete pulses.manual;return;}
-  if(!s.external&&Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900&&Number.isInteger(m.hold)&&m.hold>0&&m.hold<=100&&now()>=s.next){
-    pulse('manual',m.hold/100,420);s.next=now()+100;return;
+  if(m.release===true){if(remotePulses.get(s.id)?.kind==='hold')remoteStop(s.id);return;}
+  if(armed<=now()||!Number.isFinite(m.stamp)||m.stamp<activatedAt||m.stamp>now()||now()-m.stamp>=900)return;
+  if(!s.external&&Number.isInteger(m.hold)&&m.hold>0&&m.hold<=100&&now()>=s.next){
+    remotePulse(s.id,'hold',m.hold/100,420);s.next=now()+100;return;
   }
-  const fresh=Number.isFinite(m.stamp)&&m.stamp<=now()&&now()-m.stamp<900;
-  if(fresh&&m.play===true)return remoteMove(s.id,m);
-  if(fresh&&Number.isInteger(m.pattern))return remotePattern(s.id,m.pattern);
-  if(fresh&&Number.isFinite(m.move)&&now()>=s.next){s.next=now()+50;return manualMove(m.move,m.power,s.id);}
-  if(fresh&&now()>=s.next)remoteMove(s.id,m);
+  if(m.play===true)return remoteMove(s.id,m);
+  if(Number.isInteger(m.pattern))return remotePattern(s.id,m.pattern);
+  if(Number.isFinite(m.move)&&now()>=s.next){s.next=now()+50;return manualMove(m.move,m.power,s.id);}
+  if(now()>=s.next)remoteMove(s.id,m);
 }
 let pending,lastProbe=-Infinity;
 function dismiss(){pending=null;$('#incoming').hidden=true;}
@@ -1148,7 +1293,7 @@ function wire(s,dc){
   dc.onclose=()=>{if(session===s){s.remoteEnd=true;stop('Guest disconnected');}};
   if(!s.guest)return;
   const verify=()=>{
-    if(session!==s||s.code)return;
+    if(!validSession(s)||s.code)return;
     s.code=String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000);
     guestInfo('Connected to #'+s.id+' · waiting for access…');
     dc.send(JSON.stringify({code:s.code}));
@@ -1161,8 +1306,8 @@ function peer(s){
     if(session===s&&['failed','disconnected'].includes(pc.connectionState))stop('Direct connection failed. Check your network.');
   };
   if(s.guest){
-    pc.ontrack=e=>{if(session===s)$('#watch').srcObject=new MediaStream([e.track]);};
-    pc.ondatachannel=e=>{if(session===s&&!s.dc)wire(s,e.channel);else e.channel.close();};
+    pc.ontrack=e=>{if(validSession(s))$('#watch').srcObject=new MediaStream([e.track]);};
+    pc.ondatachannel=e=>{if(validSession(s)&&!s.dc)wire(s,e.channel);else e.channel.close();};
   }else{
     const video=s.camera?pc.addTransceiver('video',{direction:'sendonly'}):null;
     if(s.external&&video?.setCodecPreferences){
@@ -1185,7 +1330,7 @@ async function describe(s,kind){
   const compressed=new Blob([pc.localDescription.sdp]).stream().pipeThrough(new CompressionStream('gzip'));
   const packed=new Uint8Array(await new Response(compressed).arrayBuffer());
   if(packed.length>8000)throw Error();
-  if(session!==s)return;
+  if(!validSession(s))return;
   const data=btoa(String.fromCharCode(...packed));
   if(s.external)return guestOffer(s,data);
   relay(s,kind,data);
@@ -1203,7 +1348,7 @@ async function unpack(text){
   }
 }
 async function incoming(id,raw){
-  if(id===game.me||typeof raw!=='string'||raw.length>12000)return;
+  if(!eligible(id)||id===game.me||typeof raw!=='string'||raw.length>12000)return;
   const {kind,key,body}=JSON.parse(raw);
   if(!/^[a-f0-9]{32}$/.test(key))return;
   if(kind==='probe'){
@@ -1215,17 +1360,18 @@ async function incoming(id,raw){
   if(kind==='share'&&!game.blocked?.includes(id)){
     const offer=JSON.parse(body);
     if(shares.get(id)?.key!==key)relay({id,key},'here');
-    shares.set(id,{key,camera:offer.camera===true,chat:offer.chat===true,turn:offer.turn&&Number.isInteger(offer.turn.id)&&Number.isFinite(offer.turn.ends)?offer.turn:null,modes:knownModes(offer.modes),active:offer.active===true,limits:offer.limits,patterns:Array.isArray(offer.patterns)?offer.patterns.slice(0,40):[],pattern:offer.pattern,manual:offer.manual===true});return showShares();
+    shares.set(id,{key,activation:offer.activation,camera:offer.camera===true,chat:offer.chat===true,turn:offer.turn&&Number.isInteger(offer.turn.id)&&Number.isFinite(offer.turn.ends)?offer.turn:null,modes:knownModes(offer.modes),active:offer.active===true,limits:offer.limits,patterns:Array.isArray(offer.patterns)?offer.patterns.slice(0,40):[],pattern:offer.pattern,manual:offer.manual===true});return showShares();
   }
   if(kind==='here'&&sharing&&key===shareKey&&allowed(id)){if(!joined.has(id))joined.set(id,now());return;}
-  if(kind==='unshare'){shares.delete(id);return showShares();}
+  if(kind==='unshare'){if(shares.get(id)?.key===key)shares.delete(id);return showShares();}
   if(document.hidden)return;
   if(roomSignal(id,kind,key,body))return;
   if(kind==='cmd'){
     if(!sharing||key!==shareKey||!allowed(id))return;
     const m=JSON.parse(body);
+    if(m.activation!==activation)return;
     if(m.stop===true)return remoteStop(id);
-    if(turn&&turn.id!==id)return;
+    if(armed<=now()||m.turn!==turn?.wall||value('turns')&&(!turn||turn.id!==id||turn.ends<=now()))return;
     return remoteMove(id,m);
   }
   if(kind==='invite'&&!session&&!pending){
@@ -1258,7 +1404,7 @@ async function incoming(id,raw){
 }
 $('#invite').onclick=()=>{
   const id=Number($('#who').value);
-  if(session||pending||!room()||!present(id)||id===game.me)return share('Choose a player in the room and close other invitations.');
+  if(session||pending||!eligible(id)||id===game.me)return share('Choose a player in the room and close other invitations.');
   const s=session={id,key:crypto.randomUUID().replaceAll('-',''),chat:$('#chat').checked,control:$('#control').checked,camera:$('#camera').checked,until:now()+90000,next:0};
   for(const name of ['invite','who','control','chat','camera','route','page'])$('#'+name).disabled=true;
   $('#revoke').disabled=false;
@@ -1269,7 +1415,7 @@ $('#invite').onclick=()=>{
   relay(s,'probe');
 };
 function chooseRoute(s,route){
-  if(session!==s||document.hidden||!room()||room()!==scope||!present(s.id))return;
+  if(!validSession(s))return;
   clearTimeout(s.probe);s.probe=null;
   if(route==='external'){
     s.external=true;
@@ -1290,8 +1436,8 @@ function chooseRoute(s,route){
   }
 };
 $('#accept').onclick=()=>{
-  if(!pending||session||!room()||!present(pending.id)||now()>pending.until)return dismiss();
-  halt('Guest view');
+  if(!pending||session||document.hidden||!eligible(pending.id)||now()>pending.until)return dismiss();
+  cancelHost();halt('Guest view');
   const s=session={...pending,guest:true};dismiss();
   $('main').hidden=true;$('#viewer').hidden=false;
   guestInfo('Connecting to #'+s.id+'…');relay(s,'accept');
@@ -1299,33 +1445,39 @@ $('#accept').onclick=()=>{
 $('#deny').onclick=()=>{if(pending)relay(pending,'end');dismiss();};
 $('#leave').onclick=()=>stop();
 function viewerMessage(s,m){
+  if(typeof m.active==='boolean'){
+    if(!m.active||s.activation!==m.activation)cancelGuest();
+    s.active=m.active;s.activation=m.activation;
+    for(const id of ['guestPlay','guestPattern','hold'])$('#'+id).disabled=!s.active;
+  }
   if(Number.isFinite(m.stamp))s.stamp=m.stamp;
   if(m.track)trackAdd(s.id,m.track,250,true);
   if(Array.isArray(m.patterns)){fillPatterns($('#guestPattern'),m.patterns.slice(0,40),m.pattern);$('#guestPattern').parentElement.hidden=!m.patterns.length;}
   if(typeof m.manual==='boolean')$('#guestSpot').parentElement.hidden=!m.manual;
   if(m.ready===true&&!s.live){
+    if(!s.active)for(const id of ['guestPlay','guestPattern','hold'])$('#'+id).disabled=true;
     s.live=true;s.until=now()+1800000;s.chat=m.chat===true;s.control=m.control===true;
     $('#watch').hidden=$('#pip').hidden=m.camera===false;$('#remote').hidden=!s.control;$('form').hidden=!s.chat;
     guestInfo('Connected to #'+s.id+(s.control?' · Control allowed':' · View only'));
   }
   if(s.chat&&typeof m.text==='string')log('Host · '+m.text.slice(0,250));
 }
-$('#pause').onclick=()=>{guestPlaying=false;guestSend({stop:true});};
+$('#pause').onclick=()=>{cancelGuest();guestSend({stop:true});};
 
 $('#allow').onclick=async()=>{
   const s=session;
-  if(!s||s.guest||!s.code||s.pending)return;
+  if(!validSession(s)||s.guest||!s.code||s.pending)return;
   if($('#code').value!==s.code){revoke();return share('Wrong code. Link revoked.');}
   s.pending=true;
   try{
     if(s.camera){
       const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
-      if(session!==s||!present(s.id)||room()!==scope||document.hidden){stream.getTracks().forEach(t=>t.stop());return;}
+      if(!validSession(s)){stream.getTracks().forEach(t=>t.stop());return;}
       s.stream=stream;
       const track=stream.getVideoTracks()[0];
       track.onended=()=>{if(session===s)stop('Camera off');};
       await s.video.replaceTrack(track);
-      if(session!==s)return;
+      if(!validSession(s)){stream.getTracks().forEach(t=>t.stop());return;}
       $('#preview').srcObject=stream;$('#preview').hidden=false;
     }
     s.live=true;
@@ -1338,7 +1490,7 @@ $('#allow').onclick=async()=>{
 };
 $('form').onsubmit=e=>{
   e.preventDefault();const input=$('form input');
-  if(session?.chat&&session.dc?.readyState==='open'&&session.live&&input.value.trim()){
+  if(validSession(session)&&session.chat&&session.dc?.readyState==='open'&&session.live&&input.value.trim()){
     session.dc.send(JSON.stringify({text:input.value}));log('Me · '+input.value);input.value='';
   }
 };
@@ -1371,8 +1523,10 @@ async function packed(pc,kind){
 async function cameraTrack(){
   if(roomStream)return roomStream.getVideoTracks()[0];
   roomStreamWait??=navigator.mediaDevices.getUserMedia({video:true,audio:false});
-  const stream=await roomStreamWait;roomStreamWait=null;
-  if(!sharing||!viewers.size){stream.getTracks().forEach(t=>t.stop());return null;}
+  const request=roomStreamWait;
+  let stream;
+  try{stream=await request;}finally{if(roomStreamWait===request)roomStreamWait=null;}
+  if(!sharing||!roomOffer().camera||!viewers.size){stream.getTracks().forEach(t=>t.stop());return null;}
   roomStream=stream;
   stream.getVideoTracks()[0].onended=()=>{closeViewers();share('Camera off.');};
   $('#preview').srcObject=stream;$('#preview').hidden=false;
@@ -1397,20 +1551,20 @@ async function addViewer(id){
   viewers.set(id,v);
   pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)&&viewers.get(id)===v)closeViewer(id,false);};
   try{
-    if(offer.camera){const track=await cameraTrack();if(!track||viewers.get(id)!==v)return closeViewer(id);pc.addTrack(track,roomStream);}
+    if(offer.camera){const track=await cameraTrack();if(viewers.get(id)!==v)return;if(!track||!sharing||!allowed(id)||!roomOffer().camera)return closeViewer(id);pc.addTrack(track,roomStream);}
     const dc=v.dc=pc.createDataChannel('room');
-    dc.onopen=()=>dc.send(JSON.stringify({hello:true,chat:offer.chat}));
+    dc.onopen=()=>{if(viewers.get(id)===v&&sharing&&allowed(id))dc.send(JSON.stringify({hello:true,chat:roomOffer().chat}));};
     dc.onclose=()=>{if(viewers.get(id)===v)closeViewer(id,false);};
     dc.onmessage=e=>{
-      if(!offer.chat||typeof e.data!=='string'||e.data.length>600)return;
+      if(!sharing||viewers.get(id)!==v||!allowed(id)||!roomOffer().chat||typeof e.data!=='string'||e.data.length>600)return;
       let m;try{m=JSON.parse(e.data);}catch{return;}
-      if(typeof m.text!=='string'||!m.text.trim())return;
+      if(typeof m?.text!=='string'||!m.text.trim())return;
       const line=nameOf(id)+' · '+m.text.slice(0,250);
       roomLog(line,'#hostLog');
-      for(const [other,o] of viewers)if(other!==id&&o.dc?.readyState==='open')o.dc.send(JSON.stringify({text:line}));
+      for(const [other,o] of viewers)if(other!==id&&allowed(other)&&o.dc?.readyState==='open')o.dc.send(JSON.stringify({text:line}));
     };
     const data=await packed(pc,'offer');
-    if(viewers.get(id)===v)relay({id,key:shareKey},'voffer',data);
+    if(viewers.get(id)===v&&sharing&&allowed(id))relay({id,key:shareKey},'voffer',data);
   }catch{if(viewers.get(id)===v){closeViewer(id);share('Camera unavailable.');}}
 }
 /** The viewer's side: an offer from the host it asked. */
@@ -1424,8 +1578,9 @@ async function watchOffer(id,body){
     w.dc=e.channel;
     w.dc.onmessage=m=>{
       let d;try{d=JSON.parse(m.data);}catch{return;}
-      if(d.hello){$('#roomSay').hidden=!d.chat;roomLog('Connected to '+nameOf(id)+(d.chat?' · chat open':''));}
-      if(typeof d.text==='string')roomLog(d.text.slice(0,300));
+      if(watching!==w||!eligible(id)||!d)return;
+      if(d.hello){w.chat=d.chat===true;$('#roomSay').hidden=!w.chat;roomLog('Connected to '+nameOf(id)+(d.chat?' · chat open':''));}
+      if(w.chat&&typeof d.text==='string')roomLog(d.text.slice(0,300));
     };
     w.dc.onclose=()=>{if(watching===w)leaveRoom();};
   };
@@ -1441,7 +1596,7 @@ function leaveRoom(tell=false){
   if(!w)return;
   watching=null;
   const s=shares.get(w.id);
-  if(tell&&s&&present(w.id))relay({id:w.id,key:s.key},'unwatch');
+  if(tell&&s?.key===w.key&&present(w.id))relay(w,'unwatch');
   w.dc?.close();w.pc?.close();
   $('#roomVideo').srcObject=null;$('#roomVideo').hidden=$('#roomSay').hidden=true;
 }
@@ -1480,7 +1635,7 @@ $('#watchRoom').onclick=()=>{
   if(watching)return leaveRoom(true);
   const id=Number($('#hosts').value),s=shares.get(id);
   if(!s||!(s.camera||s.chat))return;
-  watching={id};$('#roomLog').textContent='';roomLog('Connecting to '+nameOf(id)+'…');
+  watching={id,key:s.key,chat:false};$('#roomLog').textContent='';roomLog('Connecting to '+nameOf(id)+'…');
   relay({id,key:s.key},'watch');
 };
 function say(box,send){
@@ -1490,16 +1645,23 @@ function say(box,send){
 }
 say('#roomSay',text=>{
   if(!text)return;
-  if(watching?.dc?.readyState!=='open')return false;
+  if(!watching?.chat||!eligible(watching.id)||watching.dc?.readyState!=='open')return false;
   watching.dc.send(JSON.stringify({text}));roomLog('Me · '+text.slice(0,250));return true;
 });
 say('#hostSay',text=>{
-  if(!viewers.size)return false;
+  if(!sharing||!roomOffer().chat||!viewers.size)return false;
   const line=nameOf(game.me)+' · '+text.slice(0,250);
-  for(const v of viewers.values())if(v.dc?.readyState==='open')v.dc.send(JSON.stringify({text:line}));
+  for(const [id,v] of viewers)if(allowed(id)&&v.dc?.readyState==='open')v.dc.send(JSON.stringify({text:line}));
   roomLog(line,'#hostLog');return true;
 });
-for(const id of ['roomCamera','roomChat'])$('#'+id).onchange=()=>{if(!roomOffer().camera)closeViewers();};
+// Camera changes require fresh media negotiation. Chat can change on an open channel.
+$('#roomCamera').onchange=closeViewers;
+$('#roomChat').onchange=()=>{
+  const {chat,camera}=roomOffer();
+  if(!camera&&!chat)return closeViewers();
+  for(const [id,v] of viewers)if(sharing&&allowed(id)&&v.dc?.readyState==='open')
+    v.dc.send(JSON.stringify({hello:true,chat}));
+};
 
 function guestOffer(s,body){
   const token='BCO1.'+s.key+'.'+body.replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -1515,7 +1677,7 @@ function guestOffer(s,body){
   share((sent?'Invitation sent by whisper.':'Copy the invitation and share it privately.')+(s.page?'':' The guest opens Gast.html and pastes the code.')+' Valid for 5 minutes.');
 }
 async function guestAnswer(s,text){
-  if(session!==s||!s?.external||s.pc?.signalingState!=='have-local-offer'||s.busy)return;
+  if(!validSession(s)||!s.external||s.pc?.signalingState!=='have-local-offer'||s.busy)return;
   const [type,key,part,total,body]=text.trim().split('.');
   if(type!=='BCA1'||key!==s.key||!/^([1-9]|10)$/.test(total)||!/^([1-9]|10)$/.test(part)||+part>+total||!body||!/^[a-zA-Z0-9_-]{1,1400}$/.test(body))return share('Check that this is the correct reply.');
   s.parts??=new Map();
@@ -1525,7 +1687,7 @@ async function guestAnswer(s,text){
   try{
     const packed=Array.from({length:+total},(_,i)=>s.parts.get(i+1)).join('').replaceAll('-','+').replaceAll('_','/');
     const sdp=await unpack(packed);
-    if(session!==s)return;
+    if(!validSession(s))return;
     await s.pc.setRemoteDescription({type:'answer',sdp});
     $('#exchange').hidden=true;$('#ticket').value=$('#reply').value='';
     share('Wait for the six-digit guest code from #'+s.id+'.');
@@ -1559,7 +1721,8 @@ $('#pip').onclick=async()=>{
 };
 function guestSend(msg){
   const s=session;
-  if(s?.guest&&s.control&&s.dc?.readyState==='open')s.dc.send(JSON.stringify(msg));
+  if(s?.guest&&s.control&&s.dc?.readyState==='open'&&
+     (msg.stop||msg.release||s.active&&validSession(s)))s.dc.send(JSON.stringify(msg));
 }
 let held;
 function releaseHold(){
@@ -1567,7 +1730,8 @@ function releaseHold(){
   clearInterval(held);held=null;guestSend({release:true});
 }
 $('#hold').onpointerdown=e=>{
-  if(held||!e.isPrimary||e.button!==0)return;
+  if(held||!session?.active||!e.isPrimary||e.button!==0)return;
+  cancelGuest();
   e.currentTarget.setPointerCapture(e.pointerId);
   const step=()=>guestSend({hold:value('power'),stamp:session?.stamp});
   step();held=setInterval(step,160);
@@ -1723,13 +1887,20 @@ mod.hookFunction('AssetsItemDevicesFuckMachineScriptDraw',0,(args,next)=>{
   return next(args);
 });
 /** The player's own machine: a real sample, position, depth and stroke as rail fractions. */
-function machineConnected(on){own.connected=on;if(!on)own.at=0;}
+function machineConnected(on){
+  if(!on){own.at=0;outbox.room.length=outbox.guest.length=0;}
+  own.connected=on;
+}
 function machineMotion(m){
   Object.assign(own,{p:m.position,depth:m.depth,stroke:m.stroke,at:performance.now()});
 }
 // Samples at a steady pace, sent to the room in small batches and to a guest more often
 const outbox={room:[],guest:[]};
 let roomSent={text:'',at:0};
+function resetTracks(){
+  tracks.clear();outbox.room.length=outbox.guest.length=0;
+  roomSent={text:'',at:0};
+}
 setInterval(()=>{
   // Also while it stands still and sends nothing: viewers keep its position
   if(!own.at||!own.connected)return;
@@ -1745,7 +1916,7 @@ function takeTrack(name){
 }
 setInterval(()=>{
   const track=takeTrack('room'),t=performance.now();
-  if(!track||CurrentScreen!=='ChatRoom'||!ServerSocket?.connected||!(ChatRoomCharacter?.length>1))return;
+  if(!track||!own.connected||!room()||CurrentScreen!=='ChatRoom'||!ServerSocket?.connected||!(ChatRoomCharacter?.length>1))return;
   // A machine standing still is told once, then every few seconds
   const text=JSON.stringify(track),still=track.p.every(n=>n===track.p[0]);
   const same=still&&JSON.stringify({...track,p:[track.p[0]]})===roomSent.text;
@@ -1757,7 +1928,7 @@ ChatRoomRegisterMessageHandler({Description:'BC OSSM motion',Priority:-3,Callbac
   if(data.Type!=='Hidden'||data.Content!=='BCOSSM3')return false;
   try{
     const m=JSON.parse(data.Dictionary?.[0]?.Text);
-    if(sender?.MemberNumber!==Player.MemberNumber&&!game.blocked?.includes(sender.MemberNumber))trackAdd(sender.MemberNumber,m,ROOM_MS+400);
+    if(sender?.MemberNumber!==Player.MemberNumber&&eligible(sender.MemberNumber))trackAdd(sender.MemberNumber,m,ROOM_MS+400);
   }catch{}
   return true;
 }});

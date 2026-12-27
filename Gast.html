@@ -5,6 +5,12 @@
 body{background:#10141e;color:#edf2ff;font:16px/1.5 system-ui;max-width:640px;margin:6vh auto;padding:16px}
 button,input{font:inherit;background:#253145;color:inherit;border:0;border-radius:10px;padding:10px;margin:4px}
 button{background:#7de3ca;color:#10141e;cursor:pointer}video{width:100%;max-height:54vh;border-radius:14px}
+select{font:inherit;background:#253145;color:inherit;border:0;border-radius:10px;padding:10px;max-width:60%}
+button:disabled,input:disabled,select:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,.stick:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.line input{flex:1;max-width:60%;accent-color:#7de3ca}
+.preview,.stick,#rail{background:#1a2333;border-radius:10px;padding:6px;margin:8px 0}svg{display:block;width:100%;height:auto}.stick{touch-action:none;user-select:none;cursor:grab}
+#motion{white-space:pre-line;border-left:3px solid #42506a;padding-left:10px;color:#b4c3d9}#react button,#modes button{background:#253145;color:#edf2ff}
+small{color:#b4c3d9}[hidden]{display:none!important}
 #log{white-space:pre-wrap;overflow-wrap:anywhere}#stop{background:#ff8790}strong{color:#7de3ca}
 </style>
 <h2>OSSM · Guest session</h2>
@@ -13,17 +19,135 @@ button{background:#7de3ca;color:#10141e;cursor:pointer}video{width:100%;max-heig
 <div id="response" hidden><p>Whisper each part separately to the host in BC. Then wait for the short verification code.</p><div id="parts"></div></div>
 <button id="join">Connect</button><button id="leave" hidden>Leave</button>
 <video autoplay playsinline muted></video>
-<div id="controls" hidden><label>Speed <input id="power" type="range" min="1" max="100" value="25"></label>
+<div id="status" hidden><p id="who" role="status"></p><p id="motion"></p>
+<div id="rail" hidden><svg viewBox="0 0 320 46" role="img" aria-label="Position of the machine"><text x="10" y="12" fill="#b4c3d9" font-size="11">OUT</text><text x="310" y="12" fill="#b4c3d9" font-size="11" text-anchor="end">DEEP</text>
+<rect x="20" y="28" width="280" height="4" rx="2" fill="#34415a"/><rect id="zone" y="24" height="12" rx="4" fill="#9b6bff" fill-opacity=".45"/><circle id="dot" cy="30" r="8" fill="#7de3ca"/></svg><small id="railInfo"></small></div>
+<div id="react"></div></div>
+<div id="controls" hidden>
+<div class="line"><label for="power">Speed</label><input id="power" type="range" min="1" max="100" value="25"><output id="powerOut">25%</output></div>
+<div id="patterns" hidden><div class="line"><label for="pattern">Pattern</label><select id="pattern"></select></div>
+<small id="patternInfo"></small><div id="preview" class="preview"></div>
+<div class="line"><label for="sensation">Sensation</label><input id="sensation" type="range" min="-100" max="100" value="0"><output id="sensationOut">0</output></div>
+<button id="play">Start pattern</button><button id="surprise">🎲 Surprise me</button></div>
+<div id="manual" hidden><b>Manual position</b><div id="spot" class="stick"></div></div>
 <div id="modes"></div><button id="stop">STOP</button></div>
 <form hidden><p id="log"></p><input maxlength="250" placeholder="Message"><button>Send</button></form>
 <script>
+// Used by the add-on and by the standalone guest page: controls, pattern explanation and preview.
+const MODES={machine:'Fuck machine',anal:'Anal',vaginal:'Vaginal',dick:'Dick stroke'};
+/** Reactions between players. The last three also act on the machine, always towards less motion. */
+const REACTIONS={heart:['❤️','Love it'],thumb:['👍','Good'],slower:['🐢','Slower'],pause:['⏸','Pause'],stop:['⏹','Stop machine']};
+/** What Sensation does, from low to high, for the patterns the firmware has. */
+const SENSATION={
+  'Deeper':['few steps','many steps'],'Insist':['few steps','many steps'],'Push':['few steps','many steps'],'Pull':['few steps','many steps'],
+  'Jackhammer':['few steps','many steps'],'Hammerjack':['few steps','many steps'],'Stutter':['few, soft steps','many, sharp steps'],
+  'Humanize':['little variation','much variation'],"Stop'n'Go":['short breaks','long breaks (10 s)'],'Robo Stroke':['smooth','robotic'],
+  "Half'n'Half":['emphasis on the way out','emphasis on the way in'],'Teasing Pounding':['emphasis on the way out','emphasis on the way in'],
+  'Knot':['knot near the entrance','knot at the deepest point'],'Simple Stroke':null,
+};
+function sensationText(name,text=''){
+  const ends=SENSATION[name];
+  return [text,ends===null?'Sensation has no effect on this pattern.':ends?'Sensation: '+ends[0]+' ← → '+ends[1]+'.':''].filter(Boolean).join(' ');
+}
+/** Approximate positions of one cycle, 0 out and 1 deep: [{t,p}], or null for an unknown pattern. */
+function patternFrames(name,sensation=0){
+  const s=Math.min(1,Math.max(-1,sensation)),scale=(a,b)=>a+(s+1)/2*(b-a),frames=[{t:0,p:0}];
+  let p=0,t=0;
+  const go=(to,full=600)=>{t+=Math.max(70,Math.abs(to-p)*full);p=to;frames.push({t,p});};
+  const steps=(a=2,b=22)=>Math.max(1,Math.floor(scale(a,b)));
+  let n;
+  switch(name){
+    case 'Simple Stroke':go(1);go(0);break;
+    case 'Robo Stroke':go(1);go(0);break;
+    case 'Deeper':n=steps();for(let i=1;i<=n;i++){go(i/n);go(0);}break;
+    case 'Insist':n=steps();go(1);for(let i=0;i<=n;i++){go(i/n);go(1);}go(0);break;
+    case 'Push':n=steps();for(let i=1;i<=n;i++)go(i/n);go(0);break;
+    case 'Pull':n=steps();go(1);for(let i=n-1;i>=0;i--)go(i/n);break;
+    case 'Jackhammer':n=steps();for(let i=1;i<=n-2;i++){go((i+1)/n);go(i/n);}go(1);go(0);break;
+    case 'Hammerjack':n=steps();go(1);for(let i=n-2;i>=1;i--){go(i/n);go((i+1)/n);}go(0);break;
+    case 'Stutter':n=steps(5,25);for(let i=1;i<=n;i++)go(i/n);for(let i=n-1;i>=0;i--)go(i/n);break;
+    case "Half'n'Half":go(1,600-240*s);go(0,600+240*s);go(.5,600-240*s);go(0,600+240*s);break;
+    case 'Teasing Pounding':go(1,600-240*s);go(0,600+240*s);break;
+    case 'Knot':go(scale(.1,.9));t+=120;frames.push({t,p});go(1,850);go(0,850);break;
+    case 'Humanize':{const v=scale(5,40)/100;[.3,.9,.1,.6,.8,.2,.5,1].forEach((r,i)=>go(i%2?r*v:1-r*v,600+400*r*v));go(0);break;}
+    case "Stop'n'Go":for(const count of [1,2,3]){for(let i=0;i<count;i++){go(1);go(0);}t+=scale(100,10000);frames.push({t,p});}break;
+    default:return null;
+  }
+  return frames;
+}
+function frameAt(frames,time){
+  const total=frames.at(-1).t,t=total?time%total:0;
+  for(let i=1;i<frames.length;i++)if(frames[i].t>=t){
+    const a=frames[i-1],b=frames[i],f=(t-a.t)/Math.max(1,b.t-a.t);
+    return a.p+(b.p-a.p)*(1-Math.cos(Math.PI*f))/2;
+  }
+  return frames.at(-1).p;
+}
+/** A small animated drawing of a pattern. It never sends anything to the machine. */
+function previewer(el){
+  const W=300,H=54;let key='',frames=null;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pattern preview"><path d="M0 5H${W}M0 49H${W}" stroke="#34415a"/><path class="curve" fill="none" stroke="#80e7cf" stroke-width="2"/>
+<line class="now" y1="3" y2="51" stroke="#b4c3d9" stroke-width="1"/><circle class="dot" r="5" fill="#b18cff"/></svg><small>Preview only · approximate shape, not your speed</small>`;
+  const curve=el.querySelector('.curve'),dot=el.querySelector('.dot'),line=el.querySelector('.now');
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches,y=p=>49-44*p;
+  const place=time=>{
+    const total=frames.at(-1).t,x=W*(time%total)/total;
+    dot.setAttribute('cx',x);dot.setAttribute('cy',y(frameAt(frames,time)));line.setAttribute('x1',x);line.setAttribute('x2',x);
+  };
+  const draw=time=>{
+    if(!el.isConnected)return;
+    if(frames&&!still&&el.getClientRects().length)place(time);
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  return {show(name,sensation){
+    const next=name+'|'+sensation;
+    if(next===key)return;
+    key=next;frames=patternFrames(name,sensation);el.hidden=!frames;
+    if(!frames)return;
+    const total=frames.at(-1).t;
+    curve.setAttribute('d',Array.from({length:301},(_,i)=>(i?'L':'M')+(W*i/300).toFixed(1)+' '+y(frameAt(frames,Math.min(total*i/300,total-.01))).toFixed(1)).join(''));
+    place(0);
+  }};
+}
+/** A dildo to drag between out (left) and deep (right). Has value 0-100 and calls oninput while it moves. */
+function stick(el){
+  el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
+  el.innerHTML=`<svg viewBox="0 0 320 64" aria-hidden="true">
+<text x="10" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui">◀ OUT</text>
+<text x="310" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui" text-anchor="end">DEEP ▶</text>
+<rect x="20" y="38" width="280" height="4" rx="2" fill="#34415a"/><rect class="fill" x="20" y="38" height="4" rx="2" fill="#80e7cf"/>
+<g class="toy"><rect x="-84" y="28" width="12" height="24" rx="4" fill="#6b32d6"/><rect x="-74" y="33" width="64" height="14" rx="7" fill="#b18cff"/>
+<ellipse cx="-8" cy="40" rx="12" ry="9" fill="#c9a8ff"/><path d="M-60 36c8 3 16 3 24 0M-44 44c8 3 16 3 24 0" stroke="#8f5cf0" stroke-width="2" fill="none"/></g>
+<text class="pct" x="160" y="62" fill="#e8eefb" font-size="10" font-family="system-ui" text-anchor="middle"></text></svg>`;
+  let current=0;
+  const draw=()=>{
+    const x=20+280*current/100;
+    el.querySelector('.toy').setAttribute('transform',`translate(${Math.max(x,96)} 0)`);
+    el.querySelector('.fill').setAttribute('width',x-20);
+    el.querySelector('.pct').textContent=current+'% deep';el.setAttribute('aria-valuenow',current);
+  };
+  Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
+  const at=e=>{const r=el.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-20)/280*100;el.oninput?.();};
+  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
+  el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
+  draw();
+}
+/** What the device reports, as text. */
+function motionText(r){
+  if(!r)return 'no recent report';
+  return [r.state,r.moving?'moving'+(r.speed?' · set to '+r.speed+'%':''):'standing still',r.velocity?r.velocity+' mm/s':''].filter(Boolean).join(' · ');
+}
+
 const $=q=>document.querySelector(q);
 $('#ticket').value=location.hash.slice(1);
 if(location.hash&&location.protocol==='https:')history.replaceState(null,'',location.pathname);
-let pc,dc,stamp,key,expiry;
+let pc,dc,stamp,key,expiry,active=false,playing=false,stampAt=0,rights={},fav=[],texts=new Map(),track=[],trackEnd=0,trackSeen=-1e9,limits={d:1,s:1};
+const now=()=>performance.now();
 function end(){
-  clearTimeout(expiry);
-  $('#response').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;
+  clearTimeout(expiry);active=playing=false;
+  $('#response').hidden=$('#status').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;
   $('#controls').hidden=$('form').hidden=$('#leave').hidden=true;
   $('#info').textContent='Session ended or link expired. Ask the host for a new link.';
 }
@@ -82,12 +206,15 @@ $('#join').onclick=async()=>{
       dc.onmessage=e=>{
         let msg;try{msg=JSON.parse(e.data);}catch{return;}
         if(!msg)return;
-        if(msg.stamp)stamp=msg.stamp;
+        if(msg.stamp){stamp=msg.stamp;stampAt=now();}
+        if(Array.isArray(msg.patterns))showPatterns(msg.patterns);
+        if(typeof msg.active==='boolean')showState(msg);
+        if(msg.track)addTrack(msg.track);
         if(msg.modes)showModes(msg.modes);
         if(msg.ready){
           $('video').hidden=msg.camera===false;
           $('#info').textContent='Connected · '+(msg.control?'Control within host limits':'View only')+(msg.chat?' · Chat enabled':'');
-          $('#controls').hidden=!msg.control;$('form').hidden=!msg.chat;
+          $('#controls').hidden=!msg.control;$('#status').hidden=false;$('form').hidden=!msg.chat;
         }
         if(msg.text)log('Host · '+msg.text);
       };
@@ -102,16 +229,90 @@ $('#join').onclick=async()=>{
   }catch{end();$('#invite').hidden=$('#join').hidden=false;$('#info').textContent='Check the full invitation and try again.';}
 };
 $('form').onsubmit=e=>{e.preventDefault();const input=$('form input');if(input.value.trim()){send({text:input.value});log('Me · '+input.value);input.value='';}};
-const MODES={machine:'Fuck machine',anal:'Anal',vaginal:'Vaginal',dick:'Dick stroke'};
 function showModes(modes){
   if(!Array.isArray(modes)||$('#modes').dataset.list===String(modes))return;
   $('#modes').dataset.list=String(modes);
   $('#modes').replaceChildren(...[undefined,...Object.keys(MODES).filter(k=>modes.includes(k))].map(mode=>{
     const b=document.createElement('button');
-    b.textContent=mode?MODES[mode]:'Move for 1 second';b.onclick=()=>send({stamp,power:+$('#power').value,mode});return b;
+    b.textContent=mode?MODES[mode]:'Move for 1 second';b.className='needs';b.disabled=!active;b.onclick=()=>{playing=false;send({stamp,power:+$('#power').value,mode});};return b;
   }));
 }
-function stopMotion(){send({stop:true});}
+const preview=previewer($('#preview')),held={};
+stick($('#spot'));
+/** A local choice stays until the host reports it back. */
+function hold(id){held[id]={value:$('#'+id).value,until:now()+2500};}
+function report(id,v){
+  const h=held[id];
+  if(h&&(now()>h.until||String(v)===h.value))delete held[id];
+  if(!held[id]&&document.activeElement!==$('#'+id)&&v!==undefined)$('#'+id).value=String(v);
+}
+function explain(){
+  const p=texts.get($('#pattern').value);
+  if(p){$('#patternInfo').textContent=sensationText(p.name,p.text);preview.show(p.name,+$('#sensation').value/100);}
+  $('#sensationOut').textContent=$('#sensation').value;
+}
+function showPatterns(list){
+  list=list.slice(0,40).filter(p=>Number.isInteger(p?.idx)&&typeof p.name==='string');
+  const old=$('#pattern').value;
+  texts=new Map(list.map(p=>[String(p.idx),{name:p.name.slice(0,40),text:String(p.text??'').slice(0,170)}]));
+  $('#pattern').replaceChildren(...list.map(p=>new Option(p.name.slice(0,40),p.idx)));
+  if(texts.has(old))$('#pattern').value=old;
+  explain();
+}
+function showState(m){
+  active=m.active;if(!active)playing=false;
+  rights={play:m.play!==false,manual:m.manual===true};fav=Array.isArray(m.fav)?m.fav.filter(i=>texts.has(String(i))):[];
+  $('#patterns').hidden=!rights.play||!texts.size;$('#modes').hidden=!rights.play;$('#manual').hidden=!rights.manual;$('#surprise').hidden=!fav.length;
+  if(Number.isInteger(m.pattern)&&texts.has(String(m.pattern)))report('pattern',m.pattern);
+  if(Number.isInteger(m.sensation)&&Math.abs(m.sensation)<=100)report('sensation',m.sensation);
+  for(const el of document.querySelectorAll('#patterns button,#patterns select,#patterns input,#modes button'))el.disabled=!active;
+  $('#spot').style.opacity=active?1:.4;$('#spot').style.pointerEvents=active?'':'none';
+  explain();refresh();
+  $('#who').textContent=!active?'Waiting for the host to select Activate.':Number.isInteger(m.by)?'Controlled by '+(m.by===m.you?'you':'#'+m.by):'Active. Nobody is controlling the machine right now.';
+  const r=m.motion??{};
+  $('#motion').textContent='Requested: '+(r.want?r.want+'%':'no motion')+'\nReported: '+motionText(typeof r.state==='string'?r:null);
+}
+function refresh(){$('#play').textContent=playing?'Playing · update':'Start pattern';$('#powerOut').textContent=$('#power').value+'%';}
+const fresh=()=>active&&now()-stampAt<900;
+function play(){if(fresh())send({play:true,power:+$('#power').value,pattern:+$('#pattern').value||0,stamp});}
+setInterval(()=>{if(playing&&!document.hidden)play();},1000);
+$('#play').onclick=()=>{if(active){playing=true;play();refresh();}};
+$('#power').oninput=refresh;$('#power').onchange=()=>{if(playing)play();};
+$('#pattern').onchange=()=>{hold('pattern');explain();if(playing)play();else if(fresh())send({pattern:+$('#pattern').value,stamp});};
+$('#surprise').onclick=()=>{
+  const now=+$('#pattern').value,list=fav.filter(i=>i!==now),from=list.length?list:fav;
+  if(from.length){$('#pattern').value=String(from[Math.floor(Math.random()*from.length)]);$('#pattern').onchange();}
+};
+/** At most one message per interval, plus the last value. */
+function paced(ms,run){let sent=-1e9,later;return ()=>{clearTimeout(later);const go=()=>{sent=now();run();};if(now()-sent>=ms)go();else later=setTimeout(go,ms-(now()-sent));};}
+const tellSensation=paced(120,()=>{if(fresh())send({sensation:+$('#sensation').value,stamp});});
+$('#sensation').oninput=()=>{hold('sensation');explain();tellSensation();};
+let moveAllowed=false;
+const tellSpot=paced(60,()=>{if(moveAllowed&&fresh())send({move:+$('#spot').value/100,power:+$('#power').value,stamp});});
+$('#spot').oninput=()=>{if(!active)return;playing=false;moveAllowed=true;refresh();tellSpot();};
+$('#react').replaceChildren(...Object.entries(REACTIONS).map(([r,[icon,text]])=>{
+  const b=document.createElement('button');b.textContent=icon+' '+text;b.onclick=()=>send({react:r});return b;}));
+// The real position, played back a moment later at the pace it was measured
+function addTrack(m){
+  if(!Array.isArray(m.p)||!m.p.length||m.p.length>40||!m.p.every(n=>Number.isInteger(n)&&n>=0&&n<=1000))return;
+  const t=now(),dt=m.dt>=20&&m.dt<=200?m.dt:50,length=m.p.length*dt;
+  let start=Math.max(trackEnd,t+250-length);if(start>t+1250)start=t+250-length;
+  track=track.filter(x=>x.t>t-1000);m.p.forEach((n,i)=>track.push({t:start+i*dt,p:n/1000}));
+  trackEnd=start+length;trackSeen=t;
+  if(Number.isInteger(m.d)&&Number.isInteger(m.s))limits={d:Math.min(1,m.d/1000),s:Math.min(m.s,m.d)/1000};
+}
+requestAnimationFrame(function draw(){
+  requestAnimationFrame(draw);
+  if(!track.length)return;
+  const t=now();let p=track.at(-1).p;
+  if(t<=track[0].t)p=track[0].p;
+  else for(let i=1;i<track.length;i++)if(track[i].t>=t){const a=track[i-1],b=track[i];p=a.p+(b.p-a.p)*(t-a.t)/Math.max(1,b.t-a.t);break;}
+  const old=t-trackSeen>3000;
+  $('#rail').hidden=false;$('#dot').setAttribute('cx',20+280*p);
+  $('#zone').setAttribute('x',20+280*(limits.d-limits.s));$('#zone').setAttribute('width',Math.max(2,280*limits.s));
+  $('#railInfo').textContent=old?'No recent position. This is the last known one.':'Live position, a moment later';$('#rail').style.opacity=old?.5:1;
+});
+function stopMotion(){playing=moveAllowed=false;send({stop:true});refresh();}
 $('#stop').onclick=stopMotion;
 window.addEventListener('keydown',e=>{if(e.key==='Escape')stopMotion();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMotion();});

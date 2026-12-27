@@ -4,7 +4,7 @@ if(!['https://bondage-europe.com','https://www.bondage-europe.com'].includes(loc
 if(typeof GameReadyState==='undefined')return alert('Open Bondage Club R135 first.');
 await GameReadyState.load;
 if(document.getElementById('bcossm'))return;
-const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'0.3-beta'});
+const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'0.3.4-beta'});
 const ICON='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E';
 
 // Byte helpers that work the same in Node and in the browser (no Buffer).
@@ -363,8 +363,115 @@ function equipment(items){
   return result;
 }
 
+// Used by the add-on and by the standalone guest page: controls, pattern explanation and preview.
+const MODES={machine:'Fuck machine',anal:'Anal',vaginal:'Vaginal',dick:'Dick stroke'};
+/** Reactions between players. The last three also act on the machine, always towards less motion. */
+const REACTIONS={heart:['❤️','Love it'],thumb:['👍','Good'],slower:['🐢','Slower'],pause:['⏸','Pause'],stop:['⏹','Stop machine']};
+/** What Sensation does, from low to high, for the patterns the firmware has. */
+const SENSATION={
+  'Deeper':['few steps','many steps'],'Insist':['few steps','many steps'],'Push':['few steps','many steps'],'Pull':['few steps','many steps'],
+  'Jackhammer':['few steps','many steps'],'Hammerjack':['few steps','many steps'],'Stutter':['few, soft steps','many, sharp steps'],
+  'Humanize':['little variation','much variation'],"Stop'n'Go":['short breaks','long breaks (10 s)'],'Robo Stroke':['smooth','robotic'],
+  "Half'n'Half":['emphasis on the way out','emphasis on the way in'],'Teasing Pounding':['emphasis on the way out','emphasis on the way in'],
+  'Knot':['knot near the entrance','knot at the deepest point'],'Simple Stroke':null,
+};
+function sensationText(name,text=''){
+  const ends=SENSATION[name];
+  return [text,ends===null?'Sensation has no effect on this pattern.':ends?'Sensation: '+ends[0]+' ← → '+ends[1]+'.':''].filter(Boolean).join(' ');
+}
+/** Approximate positions of one cycle, 0 out and 1 deep: [{t,p}], or null for an unknown pattern. */
+function patternFrames(name,sensation=0){
+  const s=Math.min(1,Math.max(-1,sensation)),scale=(a,b)=>a+(s+1)/2*(b-a),frames=[{t:0,p:0}];
+  let p=0,t=0;
+  const go=(to,full=600)=>{t+=Math.max(70,Math.abs(to-p)*full);p=to;frames.push({t,p});};
+  const steps=(a=2,b=22)=>Math.max(1,Math.floor(scale(a,b)));
+  let n;
+  switch(name){
+    case 'Simple Stroke':go(1);go(0);break;
+    case 'Robo Stroke':go(1);go(0);break;
+    case 'Deeper':n=steps();for(let i=1;i<=n;i++){go(i/n);go(0);}break;
+    case 'Insist':n=steps();go(1);for(let i=0;i<=n;i++){go(i/n);go(1);}go(0);break;
+    case 'Push':n=steps();for(let i=1;i<=n;i++)go(i/n);go(0);break;
+    case 'Pull':n=steps();go(1);for(let i=n-1;i>=0;i--)go(i/n);break;
+    case 'Jackhammer':n=steps();for(let i=1;i<=n-2;i++){go((i+1)/n);go(i/n);}go(1);go(0);break;
+    case 'Hammerjack':n=steps();go(1);for(let i=n-2;i>=1;i--){go(i/n);go((i+1)/n);}go(0);break;
+    case 'Stutter':n=steps(5,25);for(let i=1;i<=n;i++)go(i/n);for(let i=n-1;i>=0;i--)go(i/n);break;
+    case "Half'n'Half":go(1,600-240*s);go(0,600+240*s);go(.5,600-240*s);go(0,600+240*s);break;
+    case 'Teasing Pounding':go(1,600-240*s);go(0,600+240*s);break;
+    case 'Knot':go(scale(.1,.9));t+=120;frames.push({t,p});go(1,850);go(0,850);break;
+    case 'Humanize':{const v=scale(5,40)/100;[.3,.9,.1,.6,.8,.2,.5,1].forEach((r,i)=>go(i%2?r*v:1-r*v,600+400*r*v));go(0);break;}
+    case "Stop'n'Go":for(const count of [1,2,3]){for(let i=0;i<count;i++){go(1);go(0);}t+=scale(100,10000);frames.push({t,p});}break;
+    default:return null;
+  }
+  return frames;
+}
+function frameAt(frames,time){
+  const total=frames.at(-1).t,t=total?time%total:0;
+  for(let i=1;i<frames.length;i++)if(frames[i].t>=t){
+    const a=frames[i-1],b=frames[i],f=(t-a.t)/Math.max(1,b.t-a.t);
+    return a.p+(b.p-a.p)*(1-Math.cos(Math.PI*f))/2;
+  }
+  return frames.at(-1).p;
+}
+/** A small animated drawing of a pattern. It never sends anything to the machine. */
+function previewer(el){
+  const W=300,H=54;let key='',frames=null;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pattern preview"><path d="M0 5H${W}M0 49H${W}" stroke="#34415a"/><path class="curve" fill="none" stroke="#80e7cf" stroke-width="2"/>
+<line class="now" y1="3" y2="51" stroke="#b4c3d9" stroke-width="1"/><circle class="dot" r="5" fill="#b18cff"/></svg><small>Preview only · approximate shape, not your speed</small>`;
+  const curve=el.querySelector('.curve'),dot=el.querySelector('.dot'),line=el.querySelector('.now');
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches,y=p=>49-44*p;
+  const place=time=>{
+    const total=frames.at(-1).t,x=W*(time%total)/total;
+    dot.setAttribute('cx',x);dot.setAttribute('cy',y(frameAt(frames,time)));line.setAttribute('x1',x);line.setAttribute('x2',x);
+  };
+  const draw=time=>{
+    if(!el.isConnected)return;
+    if(frames&&!still&&el.getClientRects().length)place(time);
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  return {show(name,sensation){
+    const next=name+'|'+sensation;
+    if(next===key)return;
+    key=next;frames=patternFrames(name,sensation);el.hidden=!frames;
+    if(!frames)return;
+    const total=frames.at(-1).t;
+    curve.setAttribute('d',Array.from({length:301},(_,i)=>(i?'L':'M')+(W*i/300).toFixed(1)+' '+y(frameAt(frames,Math.min(total*i/300,total-.01))).toFixed(1)).join(''));
+    place(0);
+  }};
+}
+/** A dildo to drag between out (left) and deep (right). Has value 0-100 and calls oninput while it moves. */
+function stick(el){
+  el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
+  el.innerHTML=`<svg viewBox="0 0 320 64" aria-hidden="true">
+<text x="10" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui">◀ OUT</text>
+<text x="310" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui" text-anchor="end">DEEP ▶</text>
+<rect x="20" y="38" width="280" height="4" rx="2" fill="#34415a"/><rect class="fill" x="20" y="38" height="4" rx="2" fill="#80e7cf"/>
+<g class="toy"><rect x="-84" y="28" width="12" height="24" rx="4" fill="#6b32d6"/><rect x="-74" y="33" width="64" height="14" rx="7" fill="#b18cff"/>
+<ellipse cx="-8" cy="40" rx="12" ry="9" fill="#c9a8ff"/><path d="M-60 36c8 3 16 3 24 0M-44 44c8 3 16 3 24 0" stroke="#8f5cf0" stroke-width="2" fill="none"/></g>
+<text class="pct" x="160" y="62" fill="#e8eefb" font-size="10" font-family="system-ui" text-anchor="middle"></text></svg>`;
+  let current=0;
+  const draw=()=>{
+    const x=20+280*current/100;
+    el.querySelector('.toy').setAttribute('transform',`translate(${Math.max(x,96)} 0)`);
+    el.querySelector('.fill').setAttribute('width',x-20);
+    el.querySelector('.pct').textContent=current+'% deep';el.setAttribute('aria-valuenow',current);
+  };
+  Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
+  const at=e=>{const r=el.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-20)/280*100;el.oninput?.();};
+  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
+  el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
+  draw();
+}
+/** What the device reports, as text. */
+function motionText(r){
+  if(!r)return 'no recent report';
+  return [r.state,r.moving?'moving'+(r.speed?' · set to '+r.speed+'%':''):'standing still',r.velocity?r.velocity+' mm/s':''].filter(Boolean).join(' · ');
+}
+
 function connectMachine({url,key,code},take,tell,onClose){
-    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null,patterns=[],current=null,manual=0,canMove=false,pace=0;
+    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null,patterns=[],current=null,manual=0,canMove=false,pace=0,feel=0,velocity=0,velocityAt=0;
     // What the machine really does: its safety limits (fractions of the rail) and the pattern state it reports
     let target=null;
     let safety={depth:1,stroke:1,speed:1},reported=null;
@@ -372,7 +479,7 @@ function connectMachine({url,key,code},take,tell,onClose){
     let last=opened,ping=0,closed=false,stopping=false;
     const send=m=>{if(crypto&&ws.readyState===1)ws.send(crypto.encrypt(JSON.stringify(m)));};
     function clearMotion(){
-      speed=pace=manual=0;started=false;current=target=null;
+      speed=pace=manual=feel=0;started=false;current=target=null;
     }
     function halt(){
       if(auth)send({type:'stop'});
@@ -404,7 +511,10 @@ function connectMachine({url,key,code},take,tell,onClose){
       if(now-last>850||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Connection or session timed out');
       if(home&&now>=home)return finish('Calibration timed out');
       if(auth&&now-ping>=450){send({type:'ping'});ping=now;}
-      tell({operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!armable(),canHome:!!canHome(),state:!auth?'Connecting…':stopping?'Stop requested…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
+      // What the device itself says, apart from what was requested here
+      const report=machine&&now-seen<2500?{state:reported?.engine??machine.state,moving:machine.moving===true,
+        speed:Number.isFinite(reported?.speed)?Math.round(reported.speed*100):null,velocity:now-velocityAt<600?velocity:0}:null;
+      tell({report,operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!armable(),canHome:!!canHome(),state:!auth?'Connecting…':stopping?'Stop requested…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
     },150);
     function command(m){
       if(closed)return;
@@ -466,18 +576,19 @@ function connectMachine({url,key,code},take,tell,onClose){
         const want=Number.isInteger(m.pattern)&&patterns.some(p=>p.idx===m.pattern)?m.pattern:pattern;
         // Manual moves hold their position for a moment before a pause
         if(manual&&!m.speed&&(now-manual<1500||seen<manual||machine?.moving!==false))return;
-        if(speed===m.speed&&(!m.speed||want===current)&&!manual)return;
+        const sense=Number.isInteger(m.sensation)&&Math.abs(m.sensation)<=100?m.sensation:0;
+        if(speed===m.speed&&(!m.speed||want===current&&sense===feel)&&!manual)return;
         if(!m.speed){send({type:'pause'});if(manual)tell({manualDone:true});clearMotion();}
         else if(!speed&&!manual){
           if(!ready())return;
-          send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:0});
+          send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:sense/100});
           // Some v2 engines ignore play for the already selected paused pattern.
           send(machine.state==='paused'&&machine.pattern===want?{type:'resume'}:{type:'play',pattern:want});
-          current=want;
+          current=want;feel=sense;
         }else if(manual||want!==current){
-          send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100});
-          send({type:'play',pattern:want});current=want;manual=pace=0;target=null;tell({manualDone:true});
-        }else send({type:'set',speed:m.speed/100});
+          send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:sense/100});
+          send({type:'play',pattern:want});current=want;feel=sense;manual=pace=0;target=null;tell({manualDone:true});
+        }else{send({type:'set',speed:m.speed/100,sensation:sense/100});feel=sense;}
         speed=m.speed;
       }catch{finish('Invalid command');}
     }
@@ -498,7 +609,7 @@ function connectMachine({url,key,code},take,tell,onClose){
           none=msg.patterns.find(p=>p.name==='None')?.idx;
           if(Number.isFinite(msg.minPosition)&&msg.maxPosition>msg.minPosition)rail=[msg.minPosition,msg.maxPosition];
           canMove=msg.manual===true||msg.features.includes('manual');
-          patterns=msg.patterns.filter(p=>Number.isInteger(p.idx)&&typeof p.name==='string'&&p.name!=='None').map(p=>({idx:p.idx,name:p.name.slice(0,40)}));
+          patterns=msg.patterns.filter(p=>Number.isInteger(p.idx)&&typeof p.name==='string'&&p.name!=='None').map(p=>({idx:p.idx,name:p.name.slice(0,40),text:typeof p.description==='string'?p.description.trim().slice(0,170):''}));
           tell({patterns,pattern,manual:canMove});
           if(!Number.isInteger(pattern)||!msg.features.includes('machine'))return finish('Unsupported firmware');
           send({type:'auth',code,take});
@@ -513,6 +624,7 @@ function connectMachine({url,key,code},take,tell,onClose){
         if(msg.type==='limits'&&[msg.depth,msg.stroke].every(Number.isFinite))safety={depth:msg.depth,stroke:msg.stroke,speed:msg.speed??1};
         if(msg.type==='state'&&[msg.depth,msg.stroke].every(Number.isFinite))reported=msg;
         if(msg.type==='motion'&&rail&&Number.isFinite(msg.position)){
+          velocity=Number.isFinite(msg.velocity)?Math.round(Math.abs(msg.velocity)):0;velocityAt=Date.now();
           // The same sums as the firmware: the depth and stroke it really uses, within its safety limits
           const depth=Math.min(reported?.depth??(limits?limits.depth/100:1),safety.depth,1);
           const stroke=Math.min(reported?.stroke??(limits?limits.stroke/100:1),safety.stroke,depth);
@@ -543,17 +655,19 @@ function connectMachine({url,key,code},take,tell,onClose){
 }
 
 /** Transparent overlay over the game that shows the OSSM rail and where the rod is right now. */
-const overlay=(()=>{
+function createOverlay(id=null,slot=0){
   const KEY='bcossm.v4.overlay';
   const box=document.createElement('div');
-  box.id='bcossm-overlay';document.body.append(box);
+  // The main overlay remembers its place; the ones for other machines are stacked in the top left
+  box.id='bcossm-overlay'+(id===null?'':'-'+id);document.body.append(box);
   const root=box.attachShadow({mode:'closed'});
   root.innerHTML=`<style>
 :host{all:initial;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(560px,70vw);z-index:2147483646;pointer-events:none;font:12px system-ui}
 svg{width:100%;height:auto;display:block;filter:drop-shadow(0 4px 10px #0009)}
 p{margin:0;text-align:center;color:#e9ddff;text-shadow:0 1px 3px #000}
 nav{position:absolute;top:0;left:0;display:flex;gap:4px;pointer-events:auto;opacity:.35;transition:opacity .2s}:host(:hover) nav,nav:hover{opacity:1}
-button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px solid #9b6bff;border-radius:6px;width:24px;height:24px;text-align:center;line-height:22px;font:14px system-ui}
+#compact{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;pointer-events:auto;margin-top:5px}#compact button{width:auto;padding:3px 10px;line-height:20px;font-weight:600}#compact button[data-kind=stop]{background:#ec4357;border-color:#ff9aa7;color:#fff}#compact button[data-kind=main]{background:#80e7cf;border-color:#80e7cf;color:#0c2024}#compact button[aria-disabled=true]{opacity:.45;cursor:default}
+button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px solid #9b6bff;border-radius:6px;width:24px;height:24px;text-align:center;line-height:22px;font:14px system-ui}
 #grip{cursor:grab;touch-action:none}#grip:active{cursor:grabbing}
 [hidden]{display:none!important}
 </style>
@@ -575,12 +689,13 @@ button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px so
 <rect x="55" y="36" width="20" height="6" rx="3" fill="#5ef0c6"/>
 <path d="M50 70v45M60 70v45M70 70v45M80 70v45" stroke="#3a1680" stroke-width="5" stroke-linecap="round"/>
 <circle cx="15" cy="48" r="5" fill="#ddd"/><circle cx="110" cy="48" r="5" fill="#ddd"/><circle cx="15" cy="135" r="5" fill="#ddd"/><circle cx="110" cy="135" r="5" fill="#ddd"/></g>
-</svg><p id="label"></p><nav><button id="grip" title="Drag to move" aria-label="Move overlay">✥</button><button id="hide" title="Hide overlay" aria-label="Hide overlay">×</button></nav>`;
+</svg><p id="label"></p><div id="compact" hidden></div><nav><button id="grip" title="Drag to move" aria-label="Move overlay">✥</button><button id="hide" title="Hide overlay" aria-label="Hide overlay">×</button><button id="more" title="Show or hide compact controls" aria-label="Compact controls">▤</button></nav>`;
   const $=q=>root.getElementById(q);
   const START=820,END=90,LEN=START-END;
   $('ticks').innerHTML=Array.from({length:21},(_,i)=>{const x=END+LEN*i/20;return `<line x1="${x}" x2="${x}" y1="170" y2="${i%5?182:188}"/>`;}).join('');
   const PLACE='bcossm.v4.overlayPlace';
-  try{const at=JSON.parse(localStorage.getItem(PLACE));if(Number.isFinite(at?.x)&&Number.isFinite(at?.y))place(at.x,at.y);}catch{}
+  if(id!==null){box.style.width='min(300px,40vw)';$('more').hidden=true;place(12,12+slot*110);}
+  else try{const at=JSON.parse(localStorage.getItem(PLACE));if(Number.isFinite(at?.x)&&Number.isFinite(at?.y))place(at.x,at.y);}catch{}
   function place(left,top){
     left=Math.min(Math.max(0,left),innerWidth-40);top=Math.min(Math.max(0,top),innerHeight-40);
     Object.assign(box.style,{left:left+'px',top:top+'px',bottom:'auto',transform:'none'});
@@ -591,14 +706,16 @@ button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px so
     const r=box.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
     let at=null;
     $('grip').onpointermove=m=>{at=place(m.clientX-dx,m.clientY-dy);};
-    $('grip').onpointerup=()=>{$('grip').onpointermove=$('grip').onpointerup=null;if(at)try{localStorage.setItem(PLACE,JSON.stringify(at));}catch{}};
+    $('grip').onpointerup=()=>{$('grip').onpointermove=$('grip').onpointerup=null;if(at&&id===null)try{localStorage.setItem(PLACE,JSON.stringify(at));}catch{}};
   };
   $('hide').onclick=()=>{api.enabled=false;onToggle?.(false);};
-  let onToggle=null;
+  let onToggle=null,onMore=null,alive=true,shownItems='';
+  $('more').onclick=()=>onMore?.();
   const x=p=>START-LEN*Math.min(1,Math.max(0,p));
-  let follow=null,enabled=true;try{enabled=localStorage.getItem(KEY)!=='off';}catch{}
+  let follow=null,enabled=true;if(id===null)try{enabled=localStorage.getItem(KEY)!=='off';}catch{}
   let real=null,label='';
   function frame(time){
+    if(!alive)return;
     let p=null,lo=0,hi=0;
     if(real&&time-real.at<1500){p=real.position;lo=real.lo;hi=real.hi;}
     else{const v=follow?.();if(v){p=v.p;lo=v.lo;hi=v.hi;label=v.label||'';}}
@@ -623,10 +740,26 @@ button{all:unset;cursor:pointer;background:#1c1530cc;color:#e9ddff;border:1px so
     follow(f){follow=f;},
     clear(){real=null;},
     get enabled(){return enabled;},
-    set enabled(on){enabled=on;try{localStorage.setItem(KEY,on?'on':'off');}catch{}},
+    set enabled(on){enabled=on;if(id===null)try{localStorage.setItem(KEY,on?'on':'off');}catch{}},
+    set onmore(f){onMore=f;},
+    /** Buttons under the overlay: [{text,title,kind,disabled,run}], or none. */
+    controls(items){
+      const key=JSON.stringify(items.map(i=>[i.text,i.title,i.kind,!!i.disabled]));
+      items.forEach((item,i)=>{api.actions[i]=item.disabled?null:item.run;});
+      if(key===shownItems)return;
+      shownItems=key;$('compact').hidden=!items.length;
+      $('compact').replaceChildren(...items.map((item,i)=>{
+        const b=document.createElement('button');b.type='button';b.textContent=item.text;b.title=item.title;b.dataset.kind=item.kind??'';
+        b.setAttribute('aria-label',item.title);b.setAttribute('aria-disabled',String(!!item.disabled));b.tabIndex=0;
+        b.onclick=()=>api.actions[i]?.();return b;
+      }));
+    },
+    actions:[],
+    remove(){alive=false;box.remove();},
   };
   return api;
-})();
+}
+const overlay=createOverlay();
 
 const isIPv4=s=>s.split('.').length===4&&s.split('.').every(x=>Number(x)<=255&&String(Number(x))===x&&Number(x)>=0);
 function validate(data){
@@ -658,6 +791,15 @@ h3{margin:0;font-size:18px}h3,#open{display:flex;align-items:center;gap:8px}h3 i
 input[type=range]{width:49%;accent-color:#80e7cf;padding:0}output{width:42px;text-align:right}
 input[type=checkbox]{accent-color:#80e7cf}label{margin:8px 0}
 details{border-top:1px solid #34415a;margin-top:12px;padding-top:10px}summary{cursor:pointer;font-weight:bold}
+#head{cursor:move;touch-action:none;user-select:none}#head button{padding:6px 10px}
+.who{display:flex;align-items:center;gap:8px;font-size:13px}.who canvas{width:30px;height:30px;border-radius:50%;background:#28364c}
+.motion{white-space:pre-line;font-size:13px;border-left:3px solid #42506a;padding-left:8px}.motion.mismatch{border-color:#ffb86b;color:#ffd6a5}
+.info{display:block;margin:4px 0}.preview{background:#1a2333;border-radius:10px;padding:6px;margin:6px 0}.preview svg{display:block;width:100%;height:auto}
+.react{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}.react button{padding:6px 10px}.list{display:grid;gap:5px;margin:6px 0}.list button{text-align:left}
+.box{background:#1a2333;border-radius:10px;padding:8px;margin:8px 0}.box p{white-space:pre-line}.wheel{max-width:230px;margin:8px auto;text-align:center}.wheel svg{width:100%;height:auto;overflow:visible}
+#asks>div{background:#3a2d12;border:1px solid #ffb86b;border-radius:10px;padding:8px;margin:8px 0}
+#toasts{position:fixed;left:50%;top:12%;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;pointer-events:none}#toasts p{background:#111927ee;color:#fff;border:1px solid #80e7cf;border-radius:20px;padding:6px 16px;margin:0;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #80e7cf;outline-offset:2px}
 video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label select{width:60%}#log,.log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto}
 [hidden]{display:none!important}#operator{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:13px}#operator svg{width:12px;height:12px}#operator.you{color:#86e4cd}#operator.other{color:#ffb86b}.row>*{flex:1}#state{color:#86e4cd}
 #watch.mini{position:fixed;left:16px;bottom:20px;width:min(34vw,340px);max-height:38vh;background:#101622;border:2px solid #80e7cf;border-radius:12px}
@@ -666,19 +808,29 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 .spot{margin:10px 0}.stick{margin-top:4px;touch-action:none;user-select:none;cursor:grab;border-radius:10px;background:#1a2333;outline-offset:2px}.stick:active{cursor:grabbing}.stick svg{display:block;width:100%;height:auto}
 </style>
 <section hidden>
-<header><h3><img src="${ICON}" alt="">OSSM · Next Gen</h3><button id="close" aria-label="Close">×</button></header>
+<header id="head" title="Drag to move. Double-click to reset."><h3><img src="${ICON}" alt="">OSSM · Next Gen</h3><span><button id="smaller" aria-label="Smaller panel" title="Smaller">A−</button> <button id="larger" aria-label="Larger panel" title="Larger">A+</button> <button id="close" aria-label="Close">×</button></span></header>
 <div id="incoming" hidden><p id="request"></p><div class="row"><button id="accept" class="primary">Accept</button><button id="deny">Decline</button></div></div>
-<div id="shared" hidden><b>Controls shared with you</b><select id="hosts" aria-label="Player"></select>
+<div id="asks" hidden></div>
+<div id="shared" hidden><b>Controls shared with you</b><select id="hosts" aria-label="Player"></select><p id="hostWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="hostMotion" class="motion"></p>
 <label>Speed<input id="hostPower" type="range" min="1" max="100" value="25"><output>25%</output></label>
 <label>Pattern<select id="hostPattern"></select></label>
+<div id="hostFine"><button id="hostSurprise">🎲 Surprise me</button><small id="hostPatternInfo" class="info"></small><div id="hostPreview" class="preview"></div>
+<label>Sensation<input id="hostSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
 <div class="row"><button id="hostPlay" class="primary">Start pattern</button><button id="hostStop">Stop motion</button></div>
 <div class="spot"><b>Manual position</b><div id="hostSpot" class="stick"></div></div><p id="hostInfo"></p>
+<div id="hostReact" class="react"></div>
+<div id="hostQueue" class="box" hidden><p id="hostQueueInfo" role="status"></p><div class="row"><button id="joinQueue">Join queue</button><button id="endTurn" hidden>End my turn</button></div>
+<div id="passBox" class="row" hidden><select id="passTo" aria-label="Pass turn to"></select><button id="passTurn">Pass turn</button></div></div>
+<div id="hostWheel" class="wheel" hidden></div>
+<div id="hostVote" class="box" hidden><p id="hostVoteInfo"></p><div id="hostVoteList" class="list"></div></div>
 <button id="watchRoom" hidden>Watch camera</button><video id="roomVideo" autoplay muted playsinline hidden></video>
 <p id="roomLog" class="log" hidden></p><div id="roomSay" class="row" hidden><input maxlength="250" placeholder="Message"><button>Send</button></div></div>
-<div id="viewer" hidden><p id="guestInfo"></p><video id="watch" hidden autoplay muted playsinline></video>
+<div id="viewer" hidden><p id="guestInfo"></p><p id="guestWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="guestMotion" class="motion"></p><div id="guestReact" class="react"></div><video id="watch" hidden autoplay muted playsinline></video>
 <button id="pip" hidden>Picture-in-picture</button>
 <div id="remote" hidden><label>Speed<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
 <label>Pattern<select id="guestPattern"></select></label>
+<div id="guestFine"><button id="guestSurprise">🎲 Surprise me</button><small id="guestPatternInfo" class="info"></small><div id="guestPreview" class="preview"></div>
+<label>Sensation<input id="guestSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
 <div class="row"><button id="guestPlay" class="primary">Start pattern</button><button id="pause">Stop motion</button></div>
 <div class="spot"><b>Manual position</b><div id="guestSpot" class="stick"></div></div>
 <button id="hold">Hold to move</button></div>
@@ -696,21 +848,40 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <div class="row"><button id="take" hidden>Take over</button><button id="home" hidden>Calibrate</button></div>
 <p id="note">Test unloaded first. Keep the hardware emergency stop within reach.</p>
 <div id="own" hidden><div class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
-<p id="seen">No game action detected yet.</p>
+<div id="ownDrive"><p id="ownWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="ownMotion" class="motion"></p></div><p id="seen">No game action detected yet.</p>
 <label>Pattern<select id="pattern"><option value="">Simple Stroke</option></select></label>
+<div class="row"><button id="star" aria-pressed="false">☆ Favorite</button><button id="surprise">🎲 Surprise me</button></div>
+<small id="patternInfo" class="info"></small><div id="patternPreview" class="preview"></div>
+<label>Sensation<input id="sensation" type="range" min="-100" max="100" value="0"><output>0</output></label>
 <label>Depth<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Stroke length<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Max speed<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
 <label>Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
 <label>Stay active for<select id="minutes"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
+<div class="row"><button id="ownPlay" class="primary">Start pattern</button><button id="ownStop">Stop motion</button></div>
+<div class="spot"><b>Manual position</b><div id="ownSpot" class="stick"></div><small>Moves at your maximum speed and replaces the pattern.</small></div>
 <button id="try">Test movement for 1 second</button>
+<details id="profiles"><summary>Saved profiles</summary><select id="profile" aria-label="Profile"></select>
+<div class="row"><button id="loadProfile">Load</button><button id="deleteProfile">Delete</button></div>
+<div class="row"><input id="profileName" maxlength="30" placeholder="Name" aria-label="Profile name"><button id="saveProfile">Save current</button></div>
+<small>Pattern, sensation, limits, duration and modes, saved in this browser. Loading never activates the machine.</small></details>
 <details id="sharing"><summary>Share controls</summary>
-<label>Who can control<select id="access"><option value="room">Everyone in the room</option><option value="friends">Friends only</option><option value="invited">Only the player I invite</option></select></label>
+<label>Who can control<select id="access"><option value="room">Everyone in the room</option><option value="friends">Friends only</option><option value="granted">Only players I approve</option><option value="invited">Only the player I invite</option></select></label>
 <small>Applies to game actions and shared controls. Toys and the in-game fuck machine follow your item permissions in the game. Blocked players never have access.</small>
-<div id="roomShare"><p>Players with BC OSSM get your modes and a speed slider, within your limits.</p><label>Include camera (no audio)<input id="roomCamera" type="checkbox"></label>
+<div id="roomShare"><p>Players with BC OSSM get your modes and a speed slider, within your limits.</p><label>Allow patterns and speed<input id="roomPatterns" type="checkbox" checked></label>
+<label>Allow manual position<input id="roomManual" type="checkbox" checked></label>
+<label>Include camera (no audio)<input id="roomCamera" type="checkbox"></label>
 <label>Allow chat<input id="roomChat" type="checkbox"></label>
+<label>Accept control requests<input id="requests" type="checkbox"></label>
+<small>While sharing with friends or approved players, the whole room can then see that you accept requests.</small>
 <label>Take turns<select id="turns"><option value="0" selected>Off · everyone at once</option><option value="30">30 seconds each</option><option value="60">1 minute each</option><option value="120">2 minutes each</option><option value="300">5 minutes each</option></select></label>
-<button id="shareRoom" class="primary">Start sharing</button><p id="viewerCount"></p>
+<label>Next turn<select id="order"><option value="line">In queue order</option><option value="wheel">Wheel of fortune</option></select></label>
+<button id="shareRoom" class="primary">Start sharing</button>
+<div id="ownReact" class="react"></div>
+<div id="grantBox" class="box" hidden><b>Temporary access</b><div class="row"><select id="grantWho" aria-label="Player"><option value="">Choose a player</option></select><select id="grantTime" aria-label="Duration"><option value="2">2 minutes</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div><button id="grant">Give access</button><div id="grantList" class="list"></div></div>
+<div id="queueBox" class="box" hidden><p id="queueInfo"></p><div class="row"><button id="skipTurn">Skip turn</button><button id="spin">🎡 Spin the wheel</button></div></div>
+<div id="ownWheel" class="wheel" hidden></div>
+<button id="startVote">Start a vote</button><div id="voteBox" class="box" hidden><p id="voteInfo"></p><div id="voteList" class="list"></div></div><p id="viewerCount"></p>
 <p id="hostLog" class="log" hidden></p><div id="hostSay" class="row" hidden><input maxlength="250" placeholder="Message to viewers"><button>Send</button></div></div>
 <div id="inviteBox" hidden><p>Select a player. If their add-on does not reply in three seconds, they get a private link containing network details. The guest can see your IP address and record video.</p>
 <select id="who"></select>
@@ -721,20 +892,24 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <input id="reply" placeholder="BCA1.…"><button id="submitReply">Apply reply</button></div>
 <label>Include camera (no audio)<input id="camera" type="checkbox"></label>
 <label>Allow chat<input id="chat" type="checkbox"></label>
-<label>Allow control<input id="control" type="checkbox" checked></label>
+<label>Allow patterns and speed<input id="control" type="checkbox" checked></label>
+<label>Allow manual position<input id="inviteManual" type="checkbox" checked></label>
 <div class="row"><button id="invite">Invite</button><button id="revoke" disabled>Revoke</button></div>
 <div id="verify" hidden><p>Ask the player to whisper the code back. Verify their member number.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"><button id="allow">Allow access</button></div></div>
 <video id="preview" autoplay muted playsinline hidden></video></div>
 <p id="share"></p></details></div></main>
 <label>Show OSSM overlay in the game<input id="overlay" type="checkbox"></label>
+<label>Compact controls under the overlay<input id="compactOn" type="checkbox"></label>
+<label>Separate overlay for every machine here<input id="multi" type="checkbox"></label>
+<label>Let this room see that I use BC OSSM<input id="presence" type="checkbox"></label>
+<details id="nearby" hidden><summary></summary><div id="nearbyRows" class="list"></div></details>
 <form hidden><p id="log"></p><div class="row"><input maxlength="250" placeholder="Message"><button>Send</button></div></form>
 </section>
-<nav><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav>`;
+<nav><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav><div id="toasts" role="status" aria-live="polite"></div>`;
 const $=q=>ui.querySelector(q), modes=new Set(), now=()=>performance.now();
 let socket,drive,armed=0,previous,pulses={},session,scope='',partner,lastTick=now();
-const MODES={machine:'Fuck machine',anal:'Anal',vaginal:'Vaginal',dick:'Dick stroke'};
 const knownModes=list=>Array.isArray(list)?Object.keys(MODES).filter(k=>list.includes(k)):[];
-let joined=new Map(),turn=null,sharing=false,shareKey='',told=new Map(),lastTold=0,nextMove=new Map(),shares=new Map(),confirmHome=0,canHome=false;
+let joined=new Map(),toldAt=new Map(),turn=null,sharing=false,shareKey='',told=new Map(),lastTold=0,nextMove=new Map(),shares=new Map(),confirmHome=0,canHome=false;
 const seen=t=>$('#seen').textContent=t;
 const note=t=>$('#note').textContent=t;
 let credentials,game={room:''},heartbeat=0;
@@ -810,6 +985,7 @@ for(const b of ui.querySelectorAll('[data-mode]')){
   };
 }
 for(const input of ui.querySelectorAll('[type=range]')){
+  if(/sensation$/i.test(input.id)){input.oninput=()=>{input.nextElementSibling.textContent=input.value;input.onsensation?.();};continue;}
   if(['power','hostPower'].includes(input.id)){input.oninput=()=>input.nextElementSibling.textContent=input.value+'%';continue;}
   const show=()=>input.nextElementSibling.textContent=input.value+(input.id==='duration'?' s':'%');
   show();input.oninput=()=>{
@@ -820,49 +996,74 @@ for(const input of ui.querySelectorAll('[type=range]')){
     if(armed)transmit({type:'limits',depth:value('depth'),stroke:value('length'),max:value('speed')});
   };
 }
-/** A dildo to drag between out (left) and deep (right). Has value 0-100 and calls oninput while it moves. */
-function stick(el){
-  el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
-  el.innerHTML=`<svg viewBox="0 0 320 64" aria-hidden="true">
-<text x="10" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui">◀ OUT</text>
-<text x="310" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui" text-anchor="end">DEEP ▶</text>
-<rect x="20" y="38" width="280" height="4" rx="2" fill="#34415a"/><rect class="fill" x="20" y="38" height="4" rx="2" fill="#80e7cf"/>
-<g class="toy"><rect x="-84" y="28" width="12" height="24" rx="4" fill="#6b32d6"/><rect x="-74" y="33" width="64" height="14" rx="7" fill="#b18cff"/>
-<ellipse cx="-8" cy="40" rx="12" ry="9" fill="#c9a8ff"/><path d="M-60 36c8 3 16 3 24 0M-44 44c8 3 16 3 24 0" stroke="#8f5cf0" stroke-width="2" fill="none"/></g>
-<text class="pct" x="160" y="62" fill="#e8eefb" font-size="10" font-family="system-ui" text-anchor="middle"></text></svg>`;
-  let current=0;
-  const draw=()=>{
-    const x=20+280*current/100;
-    el.querySelector('.toy').setAttribute('transform',`translate(${Math.max(x,96)} 0)`);
-    el.querySelector('.fill').setAttribute('width',x-20);
-    el.querySelector('.pct').textContent=current+'% deep';el.setAttribute('aria-valuenow',current);
-  };
-  Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
-  const at=e=>{const r=el.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-20)/280*100;el.oninput?.();};
-  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
-  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
-  el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
-  draw();
+for(const id of ['ownSpot','hostSpot','guestSpot'])stick($('#'+id));
+/** Moves a slider as if the player did, within its range. */
+function setRange(id,v){
+  const input=$('#'+id);input.value=String(Math.round(v));input.oninput();input.dispatchEvent(new Event('change'));
 }
-stick($('#hostSpot'));stick($('#guestSpot'));
-let machineState='Offline',operator=null,requested=0,patternList=[],canManual=false,live=null;
-/** Fills a pattern list, keeping the choice when it is still there. */
+const FAVORITES='bcossm.v5.favorites';
+const favorites=new Set((()=>{try{const l=JSON.parse(localStorage.getItem(FAVORITES));return Array.isArray(l)?l.filter(n=>typeof n==='string').slice(0,60):[];}catch{return [];}})());
+let ownPlaying=false,report=null,machineState='Offline',operator=null,requested=0,patternList=[],canManual=false,live=null;
+/** Fills a pattern list, keeping the choice when it is still there. A fresh local choice wins over an older report. */
 function fillPatterns(select,list,chosen){
   if(!Array.isArray(list))return;
-  const key=JSON.stringify(list);
+  const own=select.id==='pattern',key=JSON.stringify([list,own&&[...favorites]]);
   if(select.dataset.list!==key){
     const old=select.value;select.dataset.list=key;
-    select.replaceChildren(...list.filter(p=>Number.isInteger(p?.idx)&&typeof p.name==='string').map(p=>new Option(p.name.slice(0,40),p.idx)));
-    if(list.some(p=>String(p.idx)===old))select.value=old;
+    list=list.filter(p=>Number.isInteger(p?.idx)&&typeof p.name==='string');
+    select.patterns=new Map(list.map(p=>[String(p.idx),{name:p.name.slice(0,40),text:typeof p.text==='string'?p.text.slice(0,170):''}]));
+    select.replaceChildren(...list.map(p=>new Option((own&&favorites.has(p.name)?'★ ':'')+p.name.slice(0,40),p.idx)));
+    if(select.patterns.has(old))select.value=old;
   }
-  if(chosen!==undefined&&document.activeElement!==select&&ui.activeElement!==select&&list.some(p=>p.idx===chosen))select.value=String(chosen);
+  if(chosen!==undefined&&!picking(select,chosen)&&document.activeElement!==select&&ui.activeElement!==select&&select.patterns.has(String(chosen)))select.value=String(chosen);
 }
+/** After a local change the other side needs a moment to report it back. */
+function pick(el){el.pick={value:el.value,until:now()+2500};}
+function picking(el,reported){
+  if(el.pick&&(now()>el.pick.until||String(reported)===el.pick.value))el.pick=null;
+  return !!el.pick;
+}
+function showSensation(id,v){
+  const input=$('#'+id);
+  if(!Number.isInteger(v)||Math.abs(v)>100||picking(input,v)||input.value===String(v))return;
+  input.value=String(v);input.nextElementSibling.textContent=input.value;
+}
+const previews={pattern:previewer($('#patternPreview')),hostPattern:previewer($('#hostPreview')),guestPattern:previewer($('#guestPreview'))};
+/** Explanation and preview under a pattern list. */
+function explain(list,info,slider){
+  const p=$('#'+list).patterns?.get($('#'+list).value)??{name:'Simple Stroke',text:''},text=sensationText(p.name,p.text);
+  if($('#'+info).textContent!==text)$('#'+info).textContent=text;
+  previews[list].show(p.name,value(slider)/100);
+}
+function choosePattern(idx){
+  if(!patternList.some(p=>p.idx===idx))return;
+  $('#pattern').value=String(idx);
+}
+/** A random approved favorite, another one than now when there is a choice. */
+function surprise(list,current){
+  const other=list.filter(i=>i!==current);
+  return other.length?other[random(other.length)]:list[0];
+}
+$('#star').onclick=()=>{
+  const p=patternList.find(p=>p.idx===Number($('#pattern').value));
+  if(!p)return note('Connect to your OSSM first.');
+  if(!favorites.delete(p.name))favorites.add(p.name);
+  try{localStorage.setItem(FAVORITES,JSON.stringify([...favorites]));}catch{}
+  fillPatterns($('#pattern'),patternList);
+};
+const favoritePatterns=()=>patternList.filter(p=>favorites.has(p.name)).map(p=>p.idx);
+$('#surprise').onclick=()=>{
+  const list=favoritePatterns();
+  if(!list.length)return note('Mark one or more patterns as favorite first. Surprise me only picks from those.');
+  const idx=surprise(list,chosenPattern());choosePattern(idx);
+  seen('🎲 '+patternList.find(p=>p.idx===idx).name+(ownPlaying?'':armed?' · select Start pattern to move':' · click Activate first'));
+};
 const chosenPattern=()=>Number.isInteger(Number($('#pattern').value))&&$('#pattern').value!==''?Number($('#pattern').value):undefined;
 // Remote pulses are independent of game actions, including when both use the same mode.
 const remotePulses=new Map();
 let manualOwner=null,manualUntil=0,activation=0,activatedAt=0;
 function resetRemote(){
-  manualOwner=null;manualUntil=0;remotePulses.clear();nextMove.clear();
+  ownPlaying=false;manualOwner=null;manualUntil=0;remotePulses.clear();nextMove.clear();
 }
 function remotePulse(id,kind,factor,ms){
   if(armed<=now())return;
@@ -878,16 +1079,18 @@ function strengthAt(time){
 function manualMove(position,power,who){
   if(armed<=now()||!socket||!canManual||!Number.isFinite(position)||position<0||position>1||!Number.isInteger(power)||power<1||power>100)return;
   if(value('speed')<2){remoteStop(who);return seen('Manual movement requires a maximum speed of at least 2%.');}
-  remotePulses.delete(who);
+  // A manual position replaces the owner's own pattern too: it must not resume by itself
+  ownPlaying=false;remotePulses.delete(game.me);remotePulses.delete(who);
   const accepted=transmit({type:'move',position,speed:Math.max(2,Math.round(power/100*value('speed')))});
   if(!accepted){
     if(manualOwner===null&&!strengthAt(now()))transmit({type:'cancel'});
     return seen('Manual command skipped. Wait for standstill and try again.');
   }
   manualOwner=who;manualUntil=now()+1500;
-  seen('Manual control by #'+who+' · '+Math.round(position*100)+'%');
+  seen('Manual control by '+(who===game.me?'you':'#'+who)+' · '+Math.round(position*100)+'%');
 }
 function remoteStop(id){
+  if(id===game.me)ownPlaying=false;
   const hadPulse=remotePulses.delete(id),manual=manualOwner===id;
   nextMove.delete(id);
   if(!manual&&!hadPulse)return;
@@ -895,27 +1098,32 @@ function remoteStop(id){
   // Explicit cancellation must not wait for the manual hold or the next 150 ms tick.
   const other=manualOwner!==null||strengthAt(now())>0;
   if(manual||!other)transmit({type:'cancel'});
-  seen('Commands from #'+id+' cancelled.'+(other&&armed?' Another motion source remains active.':''));
+  seen((id===game.me?'Your commands':'Commands from #'+id)+' cancelled.'+(other&&armed?' Another motion source remains active.':''));
 }
 function endSharing(){
   if(!sharing)return;
-  sharing=false;turn=null;joined.clear();
-  const manual=manualOwner!==null,active=remotePulses.size>0;
-  resetRemote();
-  if(manual||active&&!strengthAt(now()))transmit({type:'cancel'});
-  closeViewers();
+  sharing=false;turn=null;joined.clear();clearSocial();
+  for(const id of others())remoteStop(id);
+  nextMove.clear();closeViewers();
 }
+/** Everyone except the owner who has a command running. */
+const others=()=>[...new Set([...remotePulses.keys(),manualOwner])].filter(id=>id!==null&&id!==game.me);
 function remotePattern(id,idx){
   if(!patternList.some(p=>p.idx===idx))return;
+  if(chosenPattern()===idx)return;
   $('#pattern').value=String(idx);
   seen('#'+id+' chose pattern '+patternList.find(p=>p.idx===idx).name);
+}
+function remoteSensation(id,v){
+  if(Math.abs(v)>100||v===value('sensation'))return;
+  setRange('sensation',v);seen('#'+id+' set sensation to '+v);
 }
 const OPERATORS={you:'You',free:'Nobody',m5:'M5 remote',ble:'Bluetooth remote',viewer:'Live viewer (ossm.local)',ost:'OSSM Streaming Tools',app:'Another app',unknown:'Unknown'};
 function transmit(data){
   if(socket)try{return socket.command({...data,time:Date.now()});}catch{socket?.close();}
 }
 function disconnect(){
-  socket=null;drive=canHome=false;sharing=false;machineState='Offline';
+  socket=null;drive=canHome=false;machineState='Offline';report=null;endSharing();
   armed=0;pulses={};resetRemote();revoke();dismiss();closeViewers();
   live=null;machineConnected(false);overlay.clear();
 }
@@ -944,33 +1152,35 @@ function connect(take){
     }
     if(m.standstill){note('Stopped · standstill reported by device.');return;}
     if('motion' in m){
-      live={depth:m.depth,stroke:m.stroke};
+      live={depth:m.depth,stroke:m.stroke,manual:m.manual};
       machineMotion({position:m.motion,depth:m.depth,stroke:m.stroke});
-      return overlay.real(m.motion,m.depth-m.stroke,m.depth,'Your OSSM · live'+(m.manual?' · manual':''));
+      return overlay.real(m.motion,m.depth-m.stroke,m.depth,ownLabel());
     }
     if(m.patterns){patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,m.pattern);canManual=m.manual;return;}
     if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
-    machineState=m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
+    report=m.report;machineState=m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
   },disconnect);
 }
+const ownLabel=()=>'Your OSSM · live'+(live?.manual?' · manual':'')+(armed?' · requested '+requested+'%':'')+' · '+(report?report.moving?'reported moving':'reported still':'no recent report');
 $('#arm').onclick=()=>{
   if(armed)return halt('Pause requested');
-  if(!drive||!socket||!room()||document.hidden||(!modes.size&&!session?.activeControl&&!sharing))return note(canHome?'Calibrate first.':'Connect, enter a room and select a mode or share your controls.');
+  if(!drive||!socket||!room()||document.hidden)return note(canHome?'Calibrate first.':'Connect and enter a room first.');
   if(value('length')>value('depth'))return note('Stroke length cannot exceed depth.');
   transmit({type:'arm',depth:value('depth'),stroke:value('length'),max:value('speed'),minutes:value('minutes')});
   if(!socket)return;
   activation++;activatedAt=now();
   if(session?.activeControl)session.refresh=0;
-  previous=game.items;armed=activatedAt+value('minutes')*60000;note('Active. Game actions can now trigger movement.');
+  previous=game.items;armed=activatedAt+value('minutes')*60000;note(modes.size?'Active. Game actions can now trigger movement.':'Active. Use your own controls or share them.');
 };
 function pulse(key,factor,ms=value('duration')*1000,from=null){
   if(armed>now()&&(key==='test'||modes.has(key)))pulses[key]={factor,end:now()+ms,from};
 }
 function allowed(id){
   if(!eligible(id))return false;
+  if(id===game.me)return true;
   if(session?.id===id&&session.activeControl)return true;
   const who=$('#access').value;
-  return who==='room'||who==='friends'&&!!game.friends?.includes(id);
+  return who==='room'||who==='friends'&&!!game.friends?.includes(id)||who!=='invited'&&grants.get(id)>now();
 }
 /** A move from a guest or another player: one of the active modes, or a short one without a mode. */
 function remoteMove(id,m){
@@ -979,9 +1189,11 @@ function remoteMove(id,m){
     if(!Number.isInteger(m.power)||m.power<1||m.power>100)return;
     if(Number.isInteger(m.pattern)&&String(m.pattern)!==$('#pattern').value)remotePattern(id,m.pattern);
     if(remotePulses.get(id)?.factor!==m.power/100)seen('#'+id+' plays at '+m.power+'%'+(armed?' · moving':' · click Activate first'));
+    if(id!==game.me){ownPlaying=false;remotePulses.delete(game.me);}
     manualOwner=null;manualUntil=0;remotePulse(id,'play',m.power/100,4500);return;
   }
   if(Number.isInteger(m.pattern))return remotePattern(id,m.pattern);
+  if(Number.isInteger(m.sensation))return remoteSensation(id,m.sensation);
   if(Number.isFinite(m.move))return manualMove(m.move,m.power,id);
   if(!Number.isInteger(m.power)||m.power<1||m.power>100||m.mode!==undefined&&!modes.has(m.mode))return;
   if(now()<(nextMove.get(id)??0))return;
@@ -989,35 +1201,40 @@ function remoteMove(id,m){
   seen('Remote control by #'+id+(m.mode?' → '+MODES[m.mode]:'')+(armed?' · moving':' · click Activate first'));
   remotePulse(id,'pulse',m.power/100,m.mode?value('duration')*1000:1000);
 }
-/** With turns on, players with the add-on control one after another, in the order they joined. */
-function rotate(){
-  const length=value('turns')*1000;
-  const queue=[...joined.entries()].filter(([id])=>present(id)&&allowed(id)).sort((a,b)=>a[1]-b[1]).map(([id])=>id);
-  if(!sharing||!length||!queue.length){if(turn)newTurn(null);return;}
-  if(turn&&queue.includes(turn.id)&&now()<turn.ends)return;
-  const next=turn&&queue.includes(turn.id)?queue[(queue.indexOf(turn.id)+1)%queue.length]:queue[0];
-  newTurn(next,length);
-}
 function newTurn(id,length=0){
   // The one whose turn ended stops moving the machine
   if(turn)remoteStop(turn.id);
-  if(id!==null)for(const other of [...remotePulses.keys(),manualOwner])if(other!==null&&other!==id)remoteStop(other);
+  if(id!==null){for(const other of others())if(other!==id)remoteStop(other);leaveQueue(id);}
   turn=id===null?null:{id,ends:now()+length,wall:Date.now()+length};
   if(turn)seen('Turn of '+(game.people.find(c=>c.MemberNumber===id)?.Name??'')+' #'+id+' · '+length/1000+' s');
 }
 /** Tells one player per turn what is shared, so the game server is not flooded. */
 function announce(time){
   for(const id of told.keys())if(!present(id))told.delete(id);
-  if(time-lastTold<250||!room())return;
-  const offer=JSON.stringify({activation,modes:[...modes],active:!!armed,limits:limitsFor(),patterns:patternList,pattern:chosenPattern(),manual:canManual,...roomOffer(),...(turn?{turn:{id:turn.id,ends:turn.wall,length:value('turns')}}:{})});
+  if(!room())return;
+  const rights=roomRights();
+  const offer=JSON.stringify({activation,modes:[...modes],active:!!armed,limits:limitsFor(),patterns:patternList,pattern:chosenPattern(),sensation:value('sensation'),fav:favoritePatterns(),
+    play:rights.patterns,manual:canManual&&rights.manual,...status(),...socialOffer(),...roomOffer(),...(turn?{turn:{id:turn.id,ends:turn.wall,length:value('turns')}}:{})});
+  const work=[];
   for(const {MemberNumber:id} of game.people){
     if(id===game.me)continue;
-    const want=sharing&&allowed(id)?offer:undefined;
-    if(told.get(id)===want)continue;
-    if(want)told.set(id,want);else told.delete(id);
-    lastTold=time;relay({id,key:shareKey},want?'share':'unshare',want);
-    return;
+    const old=told.get(id),want=sharing&&allowed(id);
+    if(want?old?.key===shareKey&&old.text===offer:!old)continue;
+    // New access and withdrawals before updates; then whoever waited longest, so frequent changes reach everyone
+    work.push({id,want,old,rank:want&&old?.key!==shareKey?0:want?2:1,at:toldAt.get(id)??0});
   }
+  const next=work.sort((a,b)=>a.rank-b.rank||a.at-b.at)[0];
+  if(!next||next.rank===2&&time-lastTold<250)return;
+  const {id,want,old}=next;
+  if(want)told.set(id,{key:shareKey,text:offer});else told.delete(id);
+  lastTold=time;toldAt.set(id,time);
+  relay({id,key:want?shareKey:old.key},want?'share':'unshare',want?offer:undefined);
+}
+/** Who controls, what was asked and what the device reports, for players who share the machine. */
+const status=()=>({by:controller(),motion:{want:requested,state:report?.state??null,moving:report?.moving===true,speed:report?.speed??null}});
+function readStatus(o){
+  const m=o.motion,n=v=>Number.isInteger(v)&&v>=0&&v<=100?v:0;
+  return {by:isMember(o.by)?o.by:null,want:n(m?.want),report:typeof m?.state==='string'&&/^[a-z_]{1,20}$/.test(m.state)?{state:m.state,moving:m.moving===true,speed:n(m.speed)}:null};
 }
 function limitsFor(speed){
   // What the machine really uses, once it reports that
@@ -1035,15 +1252,19 @@ function showShares(){
   if(hostTarget&&!matchesHost(hostTarget))cancelHost();
   if(watching&&(watching.id!==id||watching.key!==s?.key))leaveRoom(true);
   if(!s)return;
-  fillPatterns($('#hostPattern'),s.patterns,s.pattern);
-  $('#hostPattern').parentElement.hidden=!s.patterns.length;$('#hostSpot').parentElement.hidden=!s.manual;
-  const mine=!s.turn||s.turn.id===game.me,left=s.turn?Math.max(0,Math.ceil((s.turn.ends-Date.now())/1000)):0;
+  fillPatterns($('#hostPattern'),s.patterns,s.pattern);showSensation('hostSensation',s.sensation);
+  $('#hostPattern').parentElement.hidden=$('#hostFine').hidden=!s.play||!s.patterns.length;$('#hostPlay').hidden=!s.play;$('#hostSpot').parentElement.hidden=!s.manual;
+  $('#hostSurprise').hidden=!s.fav.length;explain('hostPattern','hostPatternInfo','hostSensation');
+  showWho($('#hostWho'),s.by,'Nobody is controlling this machine right now.');showMotion($('#hostMotion'),s.want,s.report);
+  const mine=!s.turns||s.turn?.id===game.me,left=s.turn?Math.max(0,Math.ceil((s.turn.ends-Date.now())/1000)):0;
   const whose=s.turn&&!mine?(game.people.find(c=>c.MemberNumber===s.turn.id)?.Name??'')+' #'+s.turn.id:'';
   if(!mine||!s.active)cancelHost();
-  for(const id of ['hostPlay','hostPattern'])$('#'+id).disabled=!mine||!s.active;
+  for(const id of ['hostPlay','hostPattern','hostSensation','hostSurprise'])$('#'+id).disabled=!mine||!s.active;
   $('#hostSpot').style.pointerEvents=mine&&s.active?'':'none';$('#hostSpot').style.opacity=mine&&s.active?'':'.4';
-  $('#hostInfo').textContent=(!s.active?'Waiting for this player to select Activate.':mine?'Active. Your clicks move their machine.':'Turn of '+whose+'. Wait for your turn.')+
+  $('#hostInfo').textContent=(!s.active?'Waiting for this player to select Activate.':mine?'Active. Your clicks move their machine.':whose?'Turn of '+whose+'. Join the queue for yours.':'Join the queue for a turn.')+
     (s.turn&&mine?' · Your turn: '+left+' s left':s.turn?' · '+left+' s left':'');
+  const my=myVotes.get(s.key);s.myVote=my&&my.n===s.vote?.n?my.idx:null;
+  showSocial(s,left);
 }
 // Pin every delayed send and keepalive to the player, share and activation that started it.
 let hostTarget=null,hostPlaying=false,hostAlive=0,hostSent=0,hostLater=null;
@@ -1052,7 +1273,7 @@ function matchesHost(target){
   const s=shares.get(target.id);
   return !document.hidden&&eligible(target.id)&&Number($('#hosts').value)===target.id&&
     s?.active&&s.key===target.key&&s.activation===target.activation&&
-    (s.turn?.ends===target.turn&&(!s.turn||s.turn.id===game.me));
+    s.turn?.ends===target.turn&&(!s.turns||s.turn?.id===game.me);
 }
 function selectHost(){
   const id=Number($('#hosts').value),s=shares.get(id);
@@ -1087,7 +1308,9 @@ overlay.follow(()=>{
   // STOP ends permission to control. The separate room position feed may remain visible.
   if(followed!==null&&!eligible(followed))followed=null;
   const id=followed,v=id&&trackAt(id);
-  return v?{p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of #'+id+' · live'}:null;
+  if(!v)return null;
+  const by=session?.guest?session.by:shares.get(id)?.by;
+  return {p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of #'+id+' · live'+(by?' · controlled by '+(by===game.me?'you':nameOf(by)):'')};
 });
 $('#overlay').onchange=()=>overlay.enabled=$('#overlay').checked;
 overlay.ontoggle=on=>$('#overlay').checked=on;
@@ -1110,6 +1333,108 @@ $('#guestPlay').onclick=()=>{
 };
 $('#hostPower').addEventListener('change',()=>{if(hostPlaying)hostPlay();});
 $('#power').addEventListener('change',()=>{if(guestPlaying)guestPlay();});
+for(const id of ['hostPattern','guestPattern'])$('#'+id).addEventListener('change',()=>pick($('#'+id)));
+$('#hostSurprise').onclick=()=>{
+  const s=shares.get(Number($('#hosts').value));
+  if(!s?.fav.length||!selectHost())return;
+  $('#hostPattern').value=String(surprise(s.fav,Number($('#hostPattern').value)));$('#hostPattern').dispatchEvent(new Event('change'));
+};
+$('#guestSurprise').onclick=()=>{
+  if(!session?.active||!session.fav?.length)return;
+  $('#guestPattern').value=String(surprise(session.fav,Number($('#guestPattern').value)));$('#guestPattern').dispatchEvent(new Event('change'));
+};
+/** Sends at most a few sensation changes a second, plus the last one. */
+function sensationSender(id,ms,target,send){
+  let sent=-Infinity,later=null;
+  $('#'+id).onsensation=()=>{
+    const input=$('#'+id),to=target();
+    if(!to)return;
+    pick(input);clearTimeout(later);
+    const go=()=>{sent=now();send(to,Number(input.value));};
+    if(now()-sent>=ms)go();else later=setTimeout(go,ms-(now()-sent));
+  };
+}
+sensationSender('hostSensation',300,selectHost,(target,sensation)=>command(target,{sensation}));
+sensationSender('guestSensation',120,()=>session?.active&&session,(s,sensation)=>{if(session===s)guestSend({sensation,stamp:s.stamp});});
+$('#ownPlay').onclick=()=>{
+  if(!armed)return note('Click Activate first.');
+  if(manualOwner!==null){manualOwner=null;manualUntil=0;}
+  ownPlaying=true;remotePulse(game.me,'play',1,600);seen('Your pattern is playing.');
+};
+$('#ownStop').onclick=()=>remoteStop(game.me);
+let ownSent=0,ownLater=null;
+$('#ownSpot').oninput=()=>{
+  clearTimeout(ownLater);
+  if(!armed)return note('Click Activate first.');
+  const started=activation,go=()=>{if(!armed||activation!==started)return;ownSent=now();manualMove(value('ownSpot')/100,100,game.me);};
+  if(now()-ownSent>=60)go();else ownLater=setTimeout(go,60-(now()-ownSent));
+};
+// Saved profiles never start anything: loading always pauses first
+const PROFILES='bcossm.v5.profiles',PROFILE_RANGES=['depth','length','speed','duration','sensation'];
+let profiles=(()=>{try{const l=JSON.parse(localStorage.getItem(PROFILES));return Array.isArray(l)?l.filter(p=>p&&typeof p.name==='string').slice(0,20):[];}catch{return [];}})();
+function storeProfiles(chosen=''){
+  try{localStorage.setItem(PROFILES,JSON.stringify(profiles));}catch{note('This browser does not allow saving.');}
+  listProfiles(chosen);
+}
+function listProfiles(chosen=''){
+  $('#profile').replaceChildren(new Option(profiles.length?'Choose a profile':'No profiles saved',''),...profiles.map(p=>new Option(p.name,p.name)));
+  $('#profile').value=chosen;
+}
+listProfiles();
+$('#saveProfile').onclick=()=>{
+  const name=$('#profileName').value.trim().slice(0,30)||$('#profile').value;
+  if(!name)return note('Enter a name for this profile.');
+  const old=profiles.findIndex(p=>p.name===name);
+  if(old<0&&profiles.length>=20)return note('Delete a profile first: at most 20 are kept.');
+  const p={name,pattern:patternList.find(p=>p.idx===chosenPattern())?.name??null,minutes:value('minutes'),modes:[...modes]};
+  for(const id of PROFILE_RANGES)p[id]=value(id);
+  if(old<0)profiles.push(p);else profiles[old]=p;
+  $('#profileName').value='';storeProfiles(name);note('Profile “'+name+'” saved.');
+};
+$('#deleteProfile').onclick=()=>{
+  const name=$('#profile').value;
+  if(!name)return;
+  profiles=profiles.filter(p=>p.name!==name);storeProfiles();note('Profile “'+name+'” deleted.');
+};
+$('#loadProfile').onclick=()=>{
+  const p=profiles.find(p=>p.name===$('#profile').value);
+  if(!p)return note('Choose a profile.');
+  halt('Profile “'+p.name+'” loaded. Check it and select Activate.');
+  for(const id of PROFILE_RANGES){
+    const input=$('#'+id);
+    if(Number.isFinite(p[id]))setRange(id,Math.min(Number(input.max),Math.max(Number(input.min),p[id])));
+  }
+  if(['1','5','15','30'].includes(String(p.minutes)))$('#minutes').value=String(p.minutes);
+  const known=patternList.find(x=>x.name===p.pattern);
+  if(known)choosePattern(known.idx);else if(p.pattern)note('Pattern '+p.pattern.slice?.(0,40)+' is not available on this device. Check your settings before you activate.');
+  modes.clear();for(const k of knownModes(p.modes))modes.add(k);
+  for(const b of ui.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(modes.has(b.dataset.mode)));
+};
+// The panel can be dragged by its header and made larger or smaller
+const VIEW='bcossm.v5.panel';
+const view={x:null,y:null,scale:1};
+try{const v=JSON.parse(localStorage.getItem(VIEW));for(const k of ['x','y'])if(Number.isFinite(v?.[k]))view[k]=v[k];if(v?.scale>=.7&&v.scale<=1.6)view.scale=v.scale;}catch{}
+function placePanel(save=false){
+  const el=$('section'),free=view.x!==null&&view.y!==null;
+  el.style.zoom=view.scale;
+  if(free){
+    view.x=Math.min(Math.max(0,view.x),Math.max(0,innerWidth-120));view.y=Math.min(Math.max(0,view.y),Math.max(0,innerHeight-120));
+  }
+  Object.assign(el.style,free?{position:'fixed',left:view.x/view.scale+'px',top:view.y/view.scale+'px',maxHeight:Math.max(100,innerHeight-view.y-8)/view.scale+'px'}:
+    {position:'',left:'',top:'',maxHeight:(innerHeight-90)/view.scale+'px'});
+  if(save)try{localStorage.setItem(VIEW,JSON.stringify(view));}catch{}
+}
+placePanel();window.addEventListener('resize',()=>placePanel());
+$('#head').onpointerdown=e=>{
+  if(e.button!==0||e.target.closest('button'))return;
+  const head=$('#head'),r=$('section').getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+  head.setPointerCapture(e.pointerId);
+  head.onpointermove=m=>{view.x=m.clientX-dx;view.y=m.clientY-dy;placePanel();};
+  head.onpointerup=head.onpointercancel=()=>{head.onpointermove=head.onpointerup=head.onpointercancel=null;placePanel(true);};
+};
+$('#head').ondblclick=e=>{if(!e.target.closest('button')){view.x=view.y=null;view.scale=1;placePanel(true);}};
+const zoomBy=d=>()=>{view.scale=Math.round(Math.min(1.6,Math.max(.7,view.scale+d))*10)/10;placePanel(true);};
+$('#smaller').onclick=zoomBy(-.1);$('#larger').onclick=zoomBy(.1);
 $('#hostPattern').onchange=()=>hostPlaying?hostPlay():command(selectHost(),{pattern:Number($('#hostPattern').value)});
 // Over the game server: at most four moves a second, plus the last one
 $('#hostSpot').oninput=()=>{
@@ -1134,10 +1459,11 @@ $('#try').onclick=()=>{if(armed)pulse('test',1,1000);else note('Click Activate f
 $('#shareRoom').onclick=()=>{
   if(sharing){endSharing();return share('Sharing stopped.');}
   if(!room())return share('Enter a room first.');
-  sharing=true;shareKey=crypto.randomUUID().replaceAll('-','');told.clear();joined.clear();turn=null;
+  sharing=true;shareKey=crypto.randomUUID().replaceAll('-','');joined.clear();turn=null;
   share('Sharing. Select your modes and Activate to allow movement.');
 };
-$('#turns').onchange=()=>{if(turn)newTurn(null);};
+$('#turns').onchange=()=>{queue=[];spin=null;if(turn)newTurn(null);if(sharing)for(const id of others())remoteStop(id);};
+$('#order').onchange=()=>{spin=null;};
 $('#access').onchange=()=>{
   const invited=$('#access').value==='invited';
   halt('Access changed. Activate again.');endSharing();revoke();
@@ -1174,23 +1500,31 @@ function checkAccess(){
     else if(p.end<=now())remotePulses.delete(id);
   }
   if(manualOwner!==null&&!allowed(manualOwner))remoteStop(manualOwner);
+  if(sharing){
+    const rights=roomRights();
+    if(!rights.patterns)for(const id of others())if(id!==manualOwner)remoteStop(id);
+    if(!rights.manual&&manualOwner!==null&&manualOwner!==game.me)remoteStop(manualOwner);
+  }
   for(const id of viewers.keys())if(!allowed(id))closeViewer(id);
 }
 function tick(){
   const time=now(),here=room();
   if(here!==scope||time-lastTick>1500||document.hidden){
     if(armed||session||sharing||hostTarget||watching)stop('Session stopped');
-    if(scope!==here){told.clear();shares.clear();partner=followed=null;resetTracks();$('#who').replaceChildren();scope=here;}
+    if(scope!==here){told.clear();toldAt.clear();shares.clear();nearby.clear();heard.clear();presenceSent='';partner=followed=null;resetTracks();$('#who').replaceChildren();scope=here;}
   }
   lastTick=time;
   if(pending&&(!here||!present(pending.id)||pending.until<time||document.hidden))dismiss();
   
   checkAccess();
   if(armed&&armed<=time)halt('Time expired');
-  rotate();showShares();viewersTick();announce(time);
+  rotate();showShares();viewersTick();socialTick();announce(time);extraOverlays();
   if(session?.activeControl&&session.dc.readyState==='open'&&time>=session.refresh){
     session.refresh=time+350;
-    session.dc.send(JSON.stringify({stamp:time,activation,active:!!armed,modes:[...modes],limits:limitsFor(requested),patterns:patternList,pattern:chosenPattern(),manual:canManual}));
+    session.dc.send(JSON.stringify({stamp:time,activation,active:!!armed,modes:[...modes],limits:limitsFor(requested),pattern:chosenPattern(),sensation:value('sensation'),fav:favoritePatterns(),play:session.rights.patterns,manual:canManual&&session.rights.manual,you:session.id,...status()}));
+    // The explanations are long and rarely change
+    const text=JSON.stringify({patterns:patternList});
+    if(session.toldPatterns!==text){session.toldPatterns=text;session.dc.send(text);}
   }
 
   if(armed){
@@ -1201,14 +1535,15 @@ function tick(){
     }
     previous=current;
   }
+  if(ownPlaying){if(armed&&manualOwner===null)remotePulse(game.me,'play',1,600);else ownPlaying=false;}
   const strength=strengthAt(time);
   requested=Math.round(strength*value('speed'));
-  transmit({type:'tick',speed:requested,pattern:chosenPattern()});
+  transmit({type:'tick',speed:requested,pattern:chosenPattern(),sensation:value('sensation')});
   $('#connect').textContent=socket?'Disconnect':'Connect';
   // The red STOP is for the player with the machine; others stop with Stop motion
   $('#own').hidden=$('#arm').hidden=$('#stop').hidden=!socket;
   machineConnected(!!socket);
-  if(socket&&live&&own.at)overlay.real(own.p,live.depth-live.stroke,live.depth,'Your OSSM · live');
+  if(socket&&live&&own.at)overlay.real(own.p,live.depth-live.stroke,live.depth,ownLabel());
   if(hostPlaying&&time-hostAlive>2000)hostPlay();
   if(guestPlaying&&!session?.guest)cancelGuest();
   if(guestPlaying&&time-guestAlive>1000)guestPlay();
@@ -1218,8 +1553,20 @@ function tick(){
   if(operator){op.querySelector('b').textContent=OPERATORS[operator]??OPERATORS.app;op.className=operator==='you'?'you':['free','unknown'].includes(operator)?'':'other';}
   $('#home').hidden=!canHome;$('#shareRoom').textContent=sharing?'Stop sharing':'Start sharing';
   $('#arm').textContent=armed?'Pause':'Activate';
+  if(socket){
+    showWho($('#ownWho'),controller(),armed?'Nobody is moving the machine right now.':'Inactive. Nobody can move the machine.');
+    showMotion($('#ownMotion'),requested,report);explain('pattern','patternInfo','sensation');
+    const star=favorites.has(patternList.find(p=>p.idx===chosenPattern())?.name);
+    $('#star').textContent=star?'★ Favorite':'☆ Favorite';$('#star').setAttribute('aria-pressed',String(star));
+    $('#ownSpot').parentElement.hidden=!canManual;$('#ownPlay').textContent=ownPlaying?'Playing':'Start pattern';
+  }
+  if(session?.guest&&session.live){
+    showWho($('#guestWho'),session.by,'Nobody is controlling this machine right now.');showMotion($('#guestMotion'),session.want??0,session.report);
+    explain('guestPattern','guestPatternInfo','guestSensation');
+  }
+  overlay.controls(compactItems());
   $('#state').textContent=machineState+(armed?' · '+Math.ceil((armed-time)/1000)+' s · requested '+requested+'%':' · Inactive');
-  $('#open span').textContent=pending?'Invitation':(session?.stream?'● CAM · ':'')+(sharing?'Sharing · ':'')+'OSSM'+(armed?' · ON':'');
+  $('#open span').textContent=pending?'Invitation':requests.size?'Control request':(session?.stream?'● CAM · ':'')+(sharing?'Sharing · ':'')+'OSSM'+(armed?' · ON':'');
 }
 function players(){
   if(session)return;
@@ -1247,8 +1594,8 @@ function revoke(){
   $('#preview').srcObject=null;
   $('#verify').hidden=$('#preview').hidden=$('form').hidden=true;
   $('#code').value=$('#log').textContent=$('form input').value='';
-  for(const id of ['invite','who','control','chat','camera','route','page'])$('#'+id).disabled=false;
-  $('#control').checked=true;$('#chat').checked=$('#camera').checked=false;
+  for(const id of ['invite','who','control','inviteManual','chat','camera','route','page'])$('#'+id).disabled=false;
+  $('#control').checked=$('#inviteManual').checked=true;$('#chat').checked=$('#camera').checked=false;
   $('#revoke').disabled=true;share('Access revoked.');
 }
 $('#revoke').onclick=()=>stop();
@@ -1256,7 +1603,7 @@ function log(t){
   const el=$('#log');el.textContent=(el.textContent+'\n'+t).slice(-1800);el.scrollTop=el.scrollHeight;
 }
 function receive(s,raw){
-  if(!validSession(s)||typeof raw!=='string'||raw.length>2000)return;
+  if(!validSession(s)||typeof raw!=='string'||raw.length>(s.guest?14000:2000))return;
   let m;try{m=JSON.parse(raw);}catch{return;}
   if(!m)return;
   if(!s.guest&&!s.code&&typeof m.code==='string'&&/^\d{6}$/.test(m.code)){
@@ -1268,15 +1615,18 @@ function receive(s,raw){
   if(s.guest)return viewerMessage(s,m);
   if(!s.live)return;
   if(s.chat&&typeof m.text==='string')log('Guest · '+m.text.slice(0,250));
+  if(typeof m.react==='string')return reaction(s.id,m.react);
   if(!s.activeControl)return;
   if(m.stop===true)return remoteStop(s.id);
   if(m.release===true){if(remotePulses.get(s.id)?.kind==='hold')remoteStop(s.id);return;}
   if(armed<=now()||!Number.isFinite(m.stamp)||m.stamp<activatedAt||m.stamp>now()||now()-m.stamp>=900)return;
+  if(!(Number.isFinite(m.move)?s.rights.manual:s.rights.patterns))return;
   if(!s.external&&Number.isInteger(m.hold)&&m.hold>0&&m.hold<=100&&now()>=s.next){
     remotePulse(s.id,'hold',m.hold/100,420);s.next=now()+100;return;
   }
   if(m.play===true)return remoteMove(s.id,m);
   if(Number.isInteger(m.pattern))return remotePattern(s.id,m.pattern);
+  if(Number.isInteger(m.sensation))return remoteSensation(s.id,m.sensation);
   if(Number.isFinite(m.move)&&now()>=s.next){s.next=now()+50;return manualMove(m.move,m.power,s.id);}
   if(now()>=s.next)remoteMove(s.id,m);
 }
@@ -1360,18 +1710,22 @@ async function incoming(id,raw){
   if(kind==='share'&&!game.blocked?.includes(id)){
     const offer=JSON.parse(body);
     if(shares.get(id)?.key!==key)relay({id,key},'here');
-    shares.set(id,{key,activation:offer.activation,camera:offer.camera===true,chat:offer.chat===true,turn:offer.turn&&Number.isInteger(offer.turn.id)&&Number.isFinite(offer.turn.ends)?offer.turn:null,modes:knownModes(offer.modes),active:offer.active===true,limits:offer.limits,patterns:Array.isArray(offer.patterns)?offer.patterns.slice(0,40):[],pattern:offer.pattern,manual:offer.manual===true});return showShares();
+    if(!offer||typeof offer!=='object')return;
+    shares.set(id,{id,key,activation:offer.activation,camera:offer.camera===true,chat:offer.chat===true,turn:offer.turn&&Number.isInteger(offer.turn.id)&&Number.isFinite(offer.turn.ends)?offer.turn:null,modes:knownModes(offer.modes),active:offer.active===true,limits:offer.limits,
+      patterns:Array.isArray(offer.patterns)?offer.patterns.slice(0,40):[],pattern:offer.pattern,sensation:offer.sensation,fav:Array.isArray(offer.fav)?offer.fav.filter(Number.isInteger).slice(0,40):[],play:offer.play!==false,manual:offer.manual===true,
+      ...readStatus(offer),...readSocial(id,key,offer)});return showShares();
   }
   if(kind==='here'&&sharing&&key===shareKey&&allowed(id)){if(!joined.has(id))joined.set(id,now());return;}
   if(kind==='unshare'){if(shares.get(id)?.key===key)shares.delete(id);return showShares();}
   if(document.hidden)return;
-  if(roomSignal(id,kind,key,body))return;
+  if(roomSignal(id,kind,key,body)||socialSignal(id,kind,key,body))return;
   if(kind==='cmd'){
     if(!sharing||key!==shareKey||!allowed(id))return;
     const m=JSON.parse(body);
     if(m.activation!==activation)return;
     if(m.stop===true)return remoteStop(id);
     if(armed<=now()||m.turn!==turn?.wall||value('turns')&&(!turn||turn.id!==id||turn.ends<=now()))return;
+    if(!(Number.isFinite(m.move)&&m.play!==true?roomRights().manual:roomRights().patterns))return;
     return remoteMove(id,m);
   }
   if(kind==='invite'&&!session&&!pending){
@@ -1405,8 +1759,8 @@ async function incoming(id,raw){
 $('#invite').onclick=()=>{
   const id=Number($('#who').value);
   if(session||pending||!eligible(id)||id===game.me)return share('Choose a player in the room and close other invitations.');
-  const s=session={id,key:crypto.randomUUID().replaceAll('-',''),chat:$('#chat').checked,control:$('#control').checked,camera:$('#camera').checked,until:now()+90000,next:0};
-  for(const name of ['invite','who','control','chat','camera','route','page'])$('#'+name).disabled=true;
+  const s=session={id,key:crypto.randomUUID().replaceAll('-',''),chat:$('#chat').checked,rights:{patterns:$('#control').checked,manual:$('#inviteManual').checked},control:$('#control').checked||$('#inviteManual').checked,camera:$('#camera').checked,until:now()+90000,next:0};
+  for(const name of ['invite','who','control','inviteManual','chat','camera','route','page'])$('#'+name).disabled=true;
   $('#revoke').disabled=false;
   const route=$('#route').value;
   if(route!=='auto')return chooseRoute(s,route);
@@ -1448,14 +1802,22 @@ function viewerMessage(s,m){
   if(typeof m.active==='boolean'){
     if(!m.active||s.activation!==m.activation)cancelGuest();
     s.active=m.active;s.activation=m.activation;
-    for(const id of ['guestPlay','guestPattern','hold'])$('#'+id).disabled=!s.active;
+    for(const id of ['guestPlay','guestPattern','guestSensation','guestSurprise','hold'])$('#'+id).disabled=!s.active;
+    Object.assign(s,readStatus(m));s.pattern=m.pattern;s.play=m.play!==false;s.fav=Array.isArray(m.fav)?m.fav.filter(Number.isInteger).slice(0,40):[];
+    showSensation('guestSensation',m.sensation);
   }
   if(Number.isFinite(m.stamp))s.stamp=m.stamp;
   if(m.track)trackAdd(s.id,m.track,250,true);
-  if(Array.isArray(m.patterns)){fillPatterns($('#guestPattern'),m.patterns.slice(0,40),m.pattern);$('#guestPattern').parentElement.hidden=!m.patterns.length;}
+  if(Array.isArray(m.patterns))s.patterns=m.patterns.slice(0,40);
+  if(s.patterns){
+    fillPatterns($('#guestPattern'),s.patterns,s.pattern);
+    $('#guestPattern').parentElement.hidden=$('#guestFine').hidden=!s.play||!s.patterns.length;
+    $('#guestPlay').hidden=$('#hold').hidden=!s.play;$('#guestSurprise').hidden=!s.fav?.length;
+  }
+  if(m.reaction&&isMember(m.reaction.from)&&Object.hasOwn(REACTIONS,m.reaction.r))showReaction(m.reaction.from,m.reaction.r);
   if(typeof m.manual==='boolean')$('#guestSpot').parentElement.hidden=!m.manual;
   if(m.ready===true&&!s.live){
-    if(!s.active)for(const id of ['guestPlay','guestPattern','hold'])$('#'+id).disabled=true;
+    if(!s.active)for(const id of ['guestPlay','guestPattern','guestSensation','guestSurprise','hold'])$('#'+id).disabled=true;
     s.live=true;s.until=now()+1800000;s.chat=m.chat===true;s.control=m.control===true;
     $('#watch').hidden=$('#pip').hidden=m.camera===false;$('#remote').hidden=!s.control;$('form').hidden=!s.chat;
     guestInfo('Connected to #'+s.id+(s.control?' · Control allowed':' · View only'));
@@ -1663,6 +2025,395 @@ $('#roomChat').onchange=()=>{
     v.dc.send(JSON.stringify({hello:true,chat}));
 };
 
+// Turns, wheel, votes, reactions, access requests and who is here. The host decides; players only send requests.
+const WHEEL_MS=4500,VOTE_MS=30000,QUEUE_MAX=20;
+let queue=[],spin=null,spinCount=0,vote=null,voteCount=0,reacts=[],reactCount=0;
+const grants=new Map(),requests=new Map(),declined=new Map(),lastReact=new Map(),nearby=new Map(),heard=new Map();
+const roomRights=()=>({patterns:$('#roomPatterns').checked,manual:$('#roomManual').checked});
+/** Rebuilds a list only when it changed, so buttons keep focus and clicks. */
+function render(el,key,build){
+  key=JSON.stringify(key);
+  if(el.dataset.key===key)return;
+  el.dataset.key=key;el.replaceChildren(...build());
+}
+function make(tag,text,props={}){
+  const el=document.createElement(tag);el.textContent=text;Object.assign(el,props);return el;
+}
+const isMember=n=>Number.isInteger(n)&&n>0;
+const memberList=list=>Array.isArray(list)?list.filter(isMember).slice(0,QUEUE_MAX):[];
+
+// --- Who controls the machine, with a portrait cut from the character in the room
+function controller(){
+  const time=now();
+  if(armed<=time)return null;
+  if(manualOwner!==null&&time<manualUntil)return manualOwner;
+  const playing=[...remotePulses].filter(([,p])=>p.end>time).at(-1);
+  if(playing)return playing[0];
+  const strongest=Object.values(pulses).filter(p=>p.end>time).sort((a,b)=>b.factor-a.factor)[0];
+  if(strongest)return strongest.from??game.me;
+  return strengthAt(time)>0?game.me:null;
+}
+function portrait(canvas,id){
+  const c=canvas.getContext('2d'),S=canvas.width;
+  c.clearRect(0,0,S,S);
+  const C=ChatRoomCharacter?.find(c=>c.MemberNumber===id);
+  if(!C)return;
+  try{
+    const top=typeof CanvasUpperOverflow==='number'?CanvasUpperOverflow:0;
+    if(C.Canvas?.width&&!C.MustDraw){c.drawImage(C.Canvas,150,top+40,200,200,0,0,S,S);return;}
+  }catch{}
+  c.fillStyle='#6b32d6';c.fillRect(0,0,S,S);c.fillStyle='#fff';c.font='600 '+S*.55+'px system-ui';c.textAlign='center';c.textBaseline='middle';
+  c.fillText((CharacterNickname(C)||'?').slice(0,1).toUpperCase(),S/2,S*.54);
+}
+function showWho(el,id,idle){
+  const text=id===null||id===undefined?idle:'Controlled by '+(id===game.me?'you':nameOf(id)),span=el.querySelector('span'),time=now();
+  if(span.textContent!==text)span.textContent=text;
+  const canvas=el.querySelector('canvas');
+  canvas.hidden=!isMember(id);
+  if(!canvas.hidden&&(canvas.dataset.id!==String(id)||time-(canvas.drawnAt??-9999)>2000)){canvas.dataset.id=id;canvas.drawnAt=time;portrait(canvas,id);}
+}
+/** Requested here and reported by the device are different things; say so when they disagree. */
+function showMotion(el,want,report){
+  const wrong=!!report&&(want>0)!==!!report.moving;
+  const text='Requested: '+(want?want+'%':'no motion')+'\nReported: '+motionText(report)+(wrong?report.moving?'\n⚠ Still moving':'\nNot moving yet':'');
+  if(el.textContent!==text)el.textContent=text;
+  el.classList.toggle('mismatch',wrong);
+}
+
+// --- Turns: volunteers in a queue, in order or picked by the wheel
+function queueCommand(id,m){
+  if(!value('turns')||!m)return;
+  if(m.join===true&&!queue.includes(id)&&turn?.id!==id&&queue.length<QUEUE_MAX)queue.push(id);
+  if(m.leave===true)leaveQueue(id);
+  if(turn?.id!==id)return;
+  if(m.end===true){seen(nameOf(id)+' ended the turn.');newTurn(null);}
+  else if(isMember(m.pass)&&queue.includes(m.pass)&&allowed(m.pass)&&armed){
+    // The rest of the turn goes to another volunteer
+    const left=Math.max(5000,turn.ends-now());
+    newTurn(m.pass,left);
+  }
+}
+function leaveQueue(id){
+  queue=queue.filter(q=>q!==id);
+  if(spin?.winner===id)spin=null;
+}
+function rotate(){
+  const length=value('turns')*1000,time=now();
+  queue=queue.filter(allowed);
+  if(!sharing||!length){queue=[];spin=null;if(turn)newTurn(null);return;}
+  if(turn&&allowed(turn.id)&&time<turn.ends)return;
+  if(turn)newTurn(null);
+  // A turn starts only when the machine may move; after it the player joins again when they want another
+  if(!armed)return;
+  if(spin){
+    if(time<spin.ends)return;
+    const {winner}=spin;spin=null;
+    if(queue.includes(winner))newTurn(winner,length);
+    return;
+  }
+  if($('#order').value==='line'&&queue.length)newTurn(queue[0],length);
+}
+const random=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
+function spinWheel(){
+  if(!armed)return share('Activate before you spin the wheel.');
+  if(spin||turn||!queue.length)return;
+  spin={n:++spinCount,ids:[...queue],winner:queue[random(queue.length)],ends:now()+WHEEL_MS};
+  drawWheel($('#ownWheel'),spin);
+}
+const COLORS=['#6b32d6','#1f7a6c','#a3416b','#2d5fa8','#8a5a1c','#4b7a2b'];
+/** Spins once per wheel number. Everyone sees the winner the host picked. */
+function drawWheel(el,w){
+  const key=w.key+'|'+w.n;
+  if(!w.ids.length||el.dataset.wheel===key)return;
+  el.dataset.wheel=key;el.hidden=false;clearTimeout(el.timer);
+  const NS='http://www.w3.org/2000/svg',svg=(tag,a,text)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);if(text)n.textContent=text;return n;};
+  const step=360/w.ids.length,at=(deg,r)=>{const a=(deg-90)*Math.PI/180;return (100+r*Math.cos(a)).toFixed(2)+' '+(100+r*Math.sin(a)).toFixed(2);};
+  const root=svg('svg',{viewBox:'0 0 200 208',role:'img','aria-label':'Wheel of fortune'}),disc=svg('g',{});
+  w.ids.forEach((id,i)=>{
+    const from=i*step,color=COLORS[(i===w.ids.length-1&&i%COLORS.length===0&&i?i+1:i)%COLORS.length];
+    disc.append(w.ids.length===1?svg('circle',{cx:100,cy:100,r:92,fill:color}):
+      svg('path',{d:`M100 100L${at(from,92)}A92 92 0 ${step>180?1:0} 1 ${at(from+step,92)}Z`,fill:color,stroke:'#111927','stroke-width':1.5}));
+    const name=(game.people.find(c=>c.MemberNumber===id)?.Name??'#'+id).slice(0,14);
+    disc.append(svg('text',{x:186,y:100,fill:'#fff','font-size':w.ids.length>10?8:11,'font-family':'system-ui','font-weight':600,'text-anchor':'end','dominant-baseline':'middle',transform:`rotate(${from+step/2-90} 100 100)`},name));
+  });
+  disc.style.transformOrigin='100px 100px';
+  root.append(disc,svg('circle',{cx:100,cy:100,r:11,fill:'#e8eefb'}),svg('path',{d:'M90 0H110L100 20Z',fill:'#80e7cf',stroke:'#111927'}));
+  const result=make('p','The wheel is turning…');result.setAttribute('role','status');
+  el.replaceChildren(root,result);
+  const stop=360*6-(w.ids.indexOf(w.winner)+.5)*step,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  disc.style.transform=`rotate(${stop}deg)`;
+  if(!still)disc.animate([{transform:'rotate(0deg)'},{transform:`rotate(${stop}deg)`}],{duration:WHEEL_MS-400,easing:'cubic-bezier(.12,.7,.1,1)'});
+  el.timer=setTimeout(()=>{
+    result.textContent='🎡 '+(w.winner===game.me?'You are':nameOf(w.winner)+' is')+' next!';
+    el.timer=setTimeout(()=>{el.hidden=true;},5000);
+  },still?0:WHEEL_MS-400);
+}
+
+// --- Votes: players choose, the owner confirms
+const votePatterns=()=>{
+  const fav=patternList.filter(p=>favorites.has(p.name));
+  return (fav.length>1?fav:patternList).slice(0,16).map(p=>p.idx);
+};
+function startVote(){
+  if(!sharing)return share('Start sharing first.');
+  const options=votePatterns();
+  if(options.length<2)return share('Connect to your OSSM first: there are no patterns to choose from.');
+  vote={n:++voteCount,options,ends:now()+VOTE_MS,wall:Date.now()+VOTE_MS,closed:false,votes:new Map()};
+}
+function voteTally(){
+  const counts=vote.options.map(()=>0);
+  for(const [id,idx] of vote.votes)if(allowed(id))counts[vote.options.indexOf(idx)]++;
+  return counts;
+}
+function voteTick(){
+  if(vote&&!vote.closed&&now()>=vote.ends)vote.closed=true;
+  const el=$('#voteBox');el.hidden=!vote;
+  $('#startVote').textContent=!vote?'Start a vote':vote.closed?'Discard vote':'Close vote now';
+  if(!vote)return;
+  const counts=voteTally(),left=vote.closed?0:Math.ceil((vote.ends-now())/1000);
+  $('#voteInfo').textContent=vote.closed?'Vote closed. Nothing changes until you choose a pattern.':'Voting · '+left+' s left · '+vote.votes.size+' voted';
+  const rows=vote.options.map((idx,i)=>({idx,n:counts[i]})).sort((a,b)=>b.n-a.n).filter(r=>r.n||!vote.closed);
+  render($('#voteList'),[vote.n,vote.closed,rows],()=>rows.length?rows.map((r,i)=>make('button',(vote.closed?'Use ':'')+(patternList.find(p=>p.idx===r.idx)?.name??r.idx)+' · '+r.n,{
+    disabled:!vote.closed,className:vote.closed&&!i?'primary':'',onclick(){choosePattern(r.idx);vote=null;share('Pattern changed after the vote.');}})):[make('small','Nobody voted.')]);
+}
+
+// --- Reactions
+function addReaction(from,r){
+  if(!Object.hasOwn(REACTIONS,r))return;
+  reacts=[...reacts,{n:++reactCount,from,r}].slice(-4);
+  showReaction(from,r);
+  if(session&&!session.guest&&session.live&&session.dc?.readyState==='open')session.dc.send(JSON.stringify({reaction:{from,r}}));
+}
+/** From a player with access. Slower, Pause and Stop work at once, also outside their turn: they only reduce motion. */
+function reaction(id,r){
+  if(typeof r!=='string'||!Object.hasOwn(REACTIONS,r))return;
+  const braking=['slower','pause','stop'].includes(r),key=id+(braking?r:'');
+  if(now()-(lastReact.get(key)??-9999)<600)return;
+  lastReact.set(key,now());addReaction(id,r);
+  if(!armed)return;
+  if(r==='slower'&&value('speed')>2)setRange('speed',Math.max(2,Math.floor(value('speed')*.8)));
+  if(r==='pause')halt('Paused by '+nameOf(id)+'. Activate again when you are ready.');
+  if(r==='stop')halt('Stopped by '+nameOf(id),true);
+}
+function showReaction(from,r){
+  const [icon,text]=REACTIONS[r],line=make('p',icon+' '+(from===game.me?'You':nameOf(from))+' · '+text),box=$('#toasts');
+  box.append(line);while(box.children.length>4)box.firstChild.remove();
+  setTimeout(()=>line.remove(),4000);
+}
+function reactionButtons(el,send,own=false){
+  el.replaceChildren(...Object.entries(REACTIONS).filter(([k])=>!own||['heart','thumb'].includes(k)).map(([key,[icon,text]])=>{
+    const b=make('button',['heart','thumb'].includes(key)?icon:icon+' '+text,{title:text,onclick:()=>send(key)});
+    b.dataset.react=key;b.setAttribute('aria-label',text);return b;
+  }));
+}
+reactionButtons($('#ownReact'),r=>addReaction(game.me,r),true);
+reactionButtons($('#hostReact'),r=>{const s=shares.get(Number($('#hosts').value));if(s)relay({id:s.id,key:s.key},'react',JSON.stringify({r}));});
+reactionButtons($('#guestReact'),r=>{if(session?.guest&&session.live&&session.dc?.readyState==='open')session.dc.send(JSON.stringify({react:r}));});
+
+// --- Temporary access, asked for or given
+function grant(id,minutes){
+  if(!sharing||!eligible(id)||id===game.me||![2,5,15,30].includes(minutes))return;
+  requests.delete(id);grants.set(id,now()+minutes*60000);
+  share(nameOf(id)+' has access for '+minutes+' minutes.');
+}
+function clearSocial(){
+  queue=[];spin=vote=null;reacts=[];grants.clear();requests.clear();declined.clear();
+}
+function socialTick(){
+  const time=now();
+  for(const [id,until] of grants)if(until<=time||!eligible(id))grants.delete(id);
+  for(const [id,at] of requests)if(time-at>120000||!eligible(id)||!sharing||allowed(id))requests.delete(id);
+  for(const map of [nearby,heard])for(const id of map.keys())if(!present(id))map.delete(id);
+  const asks=[...requests.keys()];
+  $('#asks').hidden=!asks.length;
+  render($('#asks'),asks.map(id=>[id,nameOf(id)]),()=>asks.map(id=>{
+    const box=document.createElement('div'),row=make('div','',{className:'row'});
+    row.append(make('button','Allow for '+$('#grantTime').selectedOptions[0].text,{className:'primary',onclick:()=>grant(id,value('grantTime'))}),
+      make('button','Decline',{onclick(){requests.delete(id);declined.set(id,now());relay({id,key:shareKey},'declined');}}));
+    box.append(make('p',nameOf(id)+' asks to control your machine.'),row);return box;
+  }));
+  const limited=$('#access').value!=='room';
+  $('#grantBox').hidden=!sharing||!limited;
+  render($('#grantList'),[...grants].map(([id,u])=>[id,nameOf(id),Math.ceil((u-time)/60000)]),()=>[...grants].map(([id,u])=>
+    make('button',nameOf(id)+' · '+Math.ceil((u-time)/60000)+' min · Remove',{onclick(){grants.delete(id);share('Access removed.');}})));
+  // The host's view of the queue
+  const turns=!!value('turns');
+  $('#queueBox').hidden=!sharing||!turns;
+  const line=(turn?'Now: '+nameOf(turn.id)+' · '+Math.max(0,Math.ceil((turn.ends-time)/1000))+' s\n':'')+
+    (queue.length?'Queue: '+queue.map((id,i)=>i+1+'. '+nameOf(id)).join('  '):turn?'Nobody is waiting.':'Nobody has joined the queue yet.');
+  if($('#queueInfo').textContent!==line)$('#queueInfo').textContent=line;
+  $('#skipTurn').disabled=!turn;$('#spin').hidden=$('#order').value!=='wheel';$('#spin').disabled=!!spin||!!turn||!queue.length||!armed;
+  voteTick();presenceTick(time);nearbyList();
+}
+$('#grant').onclick=()=>grant(value('grantWho'),value('grantTime'));
+$('#grantWho').onpointerdown=$('#grantWho').onfocus=()=>{
+  const list=$('#grantWho'),old=list.value;
+  list.replaceChildren(new Option('Choose a player',''),...game.people?.filter(c=>c.MemberNumber!==game.me&&!allowed(c.MemberNumber)&&!blocked(c.MemberNumber)).map(c=>new Option(c.Name+' · #'+c.MemberNumber,c.MemberNumber))??[]);
+  list.value=old;if(list.selectedIndex<0)list.value='';
+};
+$('#skipTurn').onclick=()=>{if(turn){seen('Turn skipped.');newTurn(null);}};
+$('#spin').onclick=spinWheel;
+$('#startVote').onclick=()=>{if(!vote)startVote();else if(vote.closed)vote=null;else vote.closed=true;};
+for(const id of ['roomPatterns','roomManual'])$('#'+id).onchange=()=>checkAccess();
+
+// --- Who else has the add-on. Nothing is sent unless this player chose to be visible.
+const PRESENCE='bcossm.v5.presence';
+let presenceSent='',presenceAt=0;
+try{$('#presence').checked=localStorage.getItem(PRESENCE)==='on';}catch{}
+$('#presence').onchange=()=>{try{localStorage.setItem(PRESENCE,$('#presence').checked?'on':'off');}catch{}};
+function presenceTick(time){
+  if(!room()||time-presenceAt<1500)return;
+  const open=sharing&&!!socket&&$('#requests').checked&&$('#access').value!=='room',on=$('#presence').checked||open;
+  // Also again when someone enters, so they can see it too
+  const people=game.people.map(c=>c.MemberNumber).filter(id=>id!==game.me).sort().join(),key=on?JSON.stringify([scope,open,people]):'';
+  if(key===presenceSent)return;
+  if(!on||people)sendRoom(JSON.stringify({kind:'presence',key:'0'.repeat(32),body:JSON.stringify({on,open})}));
+  presenceSent=key;presenceAt=time;
+}
+function nearbyList(){
+  const list=[...nearby].filter(([id])=>eligible(id)).map(([id,p])=>({id,open:p.open&&!shares.has(id),asked:p.asked&&now()-p.asked<120000,no:p.no}));
+  $('#nearby').hidden=!list.length;$('#nearby summary').textContent='Players here with BC OSSM ('+list.length+')';
+  render($('#nearbyRows'),list.map(p=>[p,nameOf(p.id)]),()=>list.map(p=>{
+    const row=make('div','',{className:'row'});row.append(make('span',nameOf(p.id)));
+    if(p.open)row.append(make('button',p.no?'Declined':p.asked?'Asked…':'Ask for control',{disabled:!!p.asked||!!p.no,onclick(){
+      const n=nearby.get(p.id);if(!n||!eligible(p.id))return;
+      n.asked=now();relay({id:p.id,key:crypto.randomUUID().replaceAll('-','')},'request');
+    }}));
+    return row;
+  }));
+}
+/** Signals for this module. Returns true when handled. */
+function socialSignal(id,kind,key,body){
+  if(kind==='presence'){
+    const m=JSON.parse(body);
+    if(m?.on===true)nearby.set(id,{...nearby.get(id),open:m.open===true});else nearby.delete(id);
+    return true;
+  }
+  if(kind==='request'){
+    if(sharing&&$('#requests').checked&&$('#access').value!=='room'&&!allowed(id)&&!requests.has(id)&&requests.size<10&&now()-(declined.get(id)??-1e9)>60000)
+      requests.set(id,now());
+    return true;
+  }
+  if(kind==='declined'){
+    const n=nearby.get(id);
+    if(n?.asked){n.asked=0;n.no=true;setTimeout(()=>{n.no=false;},60000);}
+    return true;
+  }
+  if(!['queue','vote','react'].includes(kind))return false;
+  if(!sharing||key!==shareKey||!allowed(id))return true;
+  const m=JSON.parse(body);
+  if(kind==='queue')queueCommand(id,m);
+  if(kind==='react')reaction(id,m?.r);
+  if(kind==='vote'&&vote&&!vote.closed&&m?.n===vote.n&&vote.options.includes(m.idx))vote.votes.set(id,m.idx);
+  return true;
+}
+/** What the host tells players about turns, votes and reactions. */
+function socialOffer(){
+  return {
+    turns:value('turns'),order:$('#order').value,queue,
+    ...(spin?{wheel:{n:spin.n,ids:spin.ids,winner:spin.winner}}:{}),
+    ...(vote?{vote:{n:vote.n,options:vote.options,counts:voteTally(),closed:vote.closed,ends:vote.wall}}:{}),
+    reacts,
+  };
+}
+/** The same, read from another player's message: only what has the right shape. */
+function readSocial(id,key,o){
+  const list=memberList(o.queue),out={turns:Number.isInteger(o.turns)&&o.turns>0?o.turns:0,order:o.order==='wheel'?'wheel':'line',queue:list};
+  const w=o.wheel;
+  if(w&&Number.isInteger(w.n)){const ids=memberList(w.ids);if(ids.includes(w.winner))out.wheel={n:w.n,ids,winner:w.winner,key};}
+  const v=o.vote;
+  if(v&&Number.isInteger(v.n)&&Array.isArray(v.options)&&v.options.length<=16&&v.options.every(Number.isInteger)&&Array.isArray(v.counts)&&v.counts.length===v.options.length&&v.counts.every(Number.isInteger))
+    out.vote={n:v.n,options:v.options,counts:v.counts,closed:v.closed===true,ends:Number(v.ends)||0};
+  const rs=Array.isArray(o.reacts)?o.reacts.slice(-4).filter(r=>r&&Number.isInteger(r.n)&&isMember(r.from)&&Object.hasOwn(REACTIONS,r.r)):[];
+  // Reactions from before this player got access are not shown again
+  const last=heard.get(id),top=Math.max(last?.key===key?last.n:0,...rs.map(r=>r.n));
+  if(last?.key===key)for(const r of rs)if(r.n>last.n)showReaction(r.from,r.r);
+  heard.set(id,{key,n:top});
+  return out;
+}
+/** The player's view of the host's queue, wheel and vote. */
+function showSocial(s,left){
+  const mine=s.turn?.id===game.me,waiting=s.queue.indexOf(game.me);
+  $('#hostQueue').hidden=!s.turns;
+  if(s.turns){
+    const text=(s.turn?'Now: '+(mine?'you':nameOf(s.turn.id))+' · '+left+' s left\n':'')+
+      (s.queue.length?'Queue: '+s.queue.map((id,i)=>i+1+'. '+(id===game.me?'you':nameOf(id))).join('  '):'The queue is empty.')+(s.order==='wheel'?'\nThe wheel picks who is next.':'');
+    if($('#hostQueueInfo').textContent!==text)$('#hostQueueInfo').textContent=text;
+    $('#joinQueue').hidden=mine;$('#joinQueue').textContent=waiting>=0?'Leave queue':'Join queue';
+    $('#endTurn').hidden=!mine;
+    const others=s.queue.filter(id=>id!==game.me);
+    $('#passBox').hidden=!mine||!others.length;
+    if(!$('#passBox').hidden)render($('#passTo'),others.map(id=>[id,nameOf(id)]),()=>others.map(id=>new Option(nameOf(id),id)));
+  }
+  if(s.wheel)drawWheel($('#hostWheel'),s.wheel);
+  const v=s.vote;$('#hostVote').hidden=!v;
+  if(v){
+    const seconds=Math.max(0,Math.ceil((v.ends-Date.now())/1000));
+    $('#hostVoteInfo').textContent=v.closed?'Vote closed. The owner decides.':'Vote for the next pattern · '+seconds+' s';
+    render($('#hostVoteList'),[s.key,v.n,v.options,v.counts,v.closed,s.myVote],()=>v.options.map((idx,i)=>{
+      const b=make('button',(s.patterns.find(p=>p.idx===idx)?.name??'#'+idx)+' · '+v.counts[i],{disabled:v.closed,onclick(){
+        relay({id:s.id,key:s.key},'vote',JSON.stringify({n:v.n,idx}));myVotes.set(s.key,{n:v.n,idx});}});
+      b.setAttribute('aria-pressed',String(s.myVote===idx));return b;
+    }));
+  }
+}
+const myVotes=new Map();
+function tellQueue(body){
+  const s=shares.get(Number($('#hosts').value));
+  if(s)relay({id:s.id,key:s.key},'queue',JSON.stringify(body));
+}
+$('#joinQueue').onclick=()=>{
+  const s=shares.get(Number($('#hosts').value));
+  if(s)tellQueue(s.queue.includes(game.me)?{leave:true}:{join:true});
+};
+$('#endTurn').onclick=()=>{cancelHost();tellQueue({end:true});};
+$('#passTurn').onclick=()=>{const id=value('passTo');if(id){cancelHost();tellQueue({pass:id});}};
+
+// --- Several machines at once: one small overlay per other machine in the room
+const MULTI='bcossm.v5.overlays',extras=new Map(),hiddenExtras=new Set();
+try{$('#multi').checked=localStorage.getItem(MULTI)==='on';}catch{}
+$('#multi').onchange=()=>{hiddenExtras.clear();try{localStorage.setItem(MULTI,$('#multi').checked?'on':'off');}catch{}};
+function extraOverlays(){
+  const on=$('#multi').checked&&!!room();
+  for(const id of hiddenExtras)if(!present(id))hiddenExtras.delete(id);
+  const ids=on?[...tracks.keys()].filter(id=>eligible(id)&&trackAt(id)&&!hiddenExtras.has(id)&&(own.connected&&own.at||id!==followed)).slice(0,8):[];
+  for(const [id,o] of extras)if(!ids.includes(id)){o.remove();extras.delete(id);}
+  for(const id of ids){
+    if(extras.has(id))continue;
+    let slot=0;while([...extras.values()].some(o=>o.slot===slot))slot++;
+    const o=createOverlay(id,slot);o.slot=slot;extras.set(id,o);
+    o.follow(()=>{const v=eligible(id)&&trackAt(id);return v?{p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:nameOf(id)+' · live'}:null;});
+    o.ontoggle=()=>{hiddenExtras.add(id);};
+  }
+}
+
+// --- Compact controls under the overlay
+const COMPACT='bcossm.v5.compact';
+try{$('#compactOn').checked=localStorage.getItem(COMPACT)==='on';}catch{}
+$('#compactOn').onchange=()=>{try{localStorage.setItem(COMPACT,$('#compactOn').checked?'on':'off');}catch{}};
+overlay.onmore=()=>{$('#compactOn').checked=!$('#compactOn').checked;$('#compactOn').onchange();tick();};
+function compactItems(){
+  if(!$('#compactOn').checked)return [];
+  const press=id=>()=>$('#'+id).click(),nudge=(id,d)=>()=>setRange(id,value(id)+d);
+  if(socket)return [
+    {text:armed?'⏸ Pause':'▶ Activate',title:armed?'Pause the machine':'Activate: allow the machine to move',kind:'main',run:press('arm')},
+    {text:ownPlaying?'Stop motion':'Start pattern',title:ownPlaying?'Stop your own pattern':'Start the chosen pattern',disabled:!armed,run:press(ownPlaying?'ownStop':'ownPlay')},
+    {text:'−',title:'Lower maximum speed by 5%',run:nudge('speed',-5)},{text:'+',title:'Raise maximum speed by 5%',run:nudge('speed',5)},
+    {text:'🎲',title:'Surprise me: random favorite pattern',run:press('surprise')},
+    {text:'STOP',title:'Stop the machine and end sharing',kind:'stop',run:()=>stop()}];
+  const s=shares.get(Number($('#hosts').value));
+  if(session?.guest)return !session.control?[]:[
+    ...(session.play?[{text:guestPlaying?'Playing':'Start pattern',title:'Start the chosen pattern',kind:'main',disabled:!session.active,run:press('guestPlay')}]:[]),
+    {text:'Stop motion',title:'Stop your commands',kind:'stop',run:press('pause')},
+    {text:'−',title:'Lower your speed by 5%',run:nudge('power',-5)},{text:'+',title:'Raise your speed by 5%',run:nudge('power',5)}];
+  if(!s)return [];
+  const off=!s.active||s.turns&&s.turn?.id!==game.me;
+  return [
+    ...(s.play?[{text:hostPlaying?'Playing':'Start pattern',title:'Start the chosen pattern on their machine',kind:'main',disabled:off,run:press('hostPlay')}]:[]),
+    {text:'Stop motion',title:'Stop your commands',kind:'stop',run:press('hostStop')},
+    {text:'−',title:'Lower your speed by 5%',run:nudge('hostPower',-5)},{text:'+',title:'Raise your speed by 5%',run:nudge('hostPower',5)}];
+}
+
 function guestOffer(s,body){
   const token='BCO1.'+s.key+'.'+body.replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
   const invite=s.page?s.page+'#'+token:token;
@@ -1785,6 +2536,10 @@ window.addEventListener('blur',releaseHold);
       emit({type:'blocked',id});return;
     }
     ServerSend('ChatRoomChat',{Type:'Hidden',Target:id,Content:'BCOSSM2',Dictionary:[{Tag:'BCOSSM2',Text:packet}]});
+  }
+  /** One message to the whole room, only for what the player chose to show. */
+  function sendRoom(packet){
+    if(inside())ServerSend('ChatRoomChat',{Type:'Hidden',Content:'BCOSSM2',Dictionary:[{Tag:'BCOSSM2',Text:packet}]});
   }
 
 let preferences=false;

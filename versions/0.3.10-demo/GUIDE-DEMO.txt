@@ -13,7 +13,7 @@ ossm-link         a private link to control the machine in a browser, without a 
 ossm-link-help    how the page works
 ossm-addon-help   what the add-on does
 ossm-install      how to install the add-on
-Players without the add-on cannot send commands that start with /, because the game blocks unknown commands. You can use /ossm-link and the others yourself, to try the page or read the texts.
+Players must leave out the /: the game blocks unknown commands that start with it, and the message never reaches the room. Your own ossm-link in the chat works too. You can use /ossm-link and the others yourself, to try the page or read the texts.
 
 Guests
 A link works for one player, for 5 minutes until the first use and then for up to 30 minutes. It stops working when that player leaves the room or is blocked or ghosted. Up to 8 guests can watch. The first one has the controls; when others wait, turns change after the time you choose. A guest can only end their own movement.

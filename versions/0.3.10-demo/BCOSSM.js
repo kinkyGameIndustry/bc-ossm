@@ -2971,7 +2971,7 @@ function sendRoom(packet){
 const DEMO_PAGE='https://kinkygameindustry.github.io/bc-ossm/versions/0.3.10-demo/Gast';
 const DEMO_SITE='https://github.com/kinkyGameIndustry/bc-ossm',DEMO_INSTALL='https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js';
 const DEMO_GUESTS=8,DEMO_TICKET_MS=300000,DEMO_SESSION_MS=1800000,DEMO_GREET_AGAIN=12*3600000,DEMO_GREETED='bcossm.v5.demoGreeted';
-const DEMO_WELCOME='Hi! 👋 This room has a real OSSM machine that you can control. Without an add-on: type ossm-link in the chat or whisper it to me, and you get a private link with live controls. With the free BC OSSM add-on you do the same inside the game, and your own OSSM can follow what happens to your character. More: ossm-link-help (the link) · ossm-addon-help (the add-on) · ossm-install (how to install). Adults only.';
+const DEMO_WELCOME='Hi! 👋 This room has a real OSSM machine that you can control. Without an add-on: type ossm-link (no / in front) in the chat or whisper it to me, and I whisper you a private link with live controls. With the free BC OSSM add-on you do the same inside the game, and your own OSSM can follow what happens to your character. More: ossm-link-help (the link) · ossm-addon-help (the add-on) · ossm-install (how to install). Adults only.';
 const DEMO_TEXTS={
   'ossm-link-help':'The link opens a page in your browser. No add-on or account needed. Select Connect, and when it is your turn: choose a pattern and select Start pattern, set Speed and Sensation, or drag Manual position between Out and Deep. STOP ends your movement. If others are waiting you take turns; the page shows how long. The owner sets the limits and can stop at any time. The connection is direct, so the owner and you can see each other’s IP address. Your camera and microphone stay off. Whisper ossm-link to get a link.',
   'ossm-addon-help':'BC OSSM is a free add-on for Bondage Club. It connects your own OSSM Next Gen machine to the game: activities on your character and the in-game fuck machine can move it, within the speed, depth and stroke you set. You can share the controls with the room, friends or one player, with patterns, turns, a wheel of fortune, votes, camera and chat. Without a machine you can control players who share theirs. More: '+DEMO_SITE+' · whisper ossm-install to install it.',
@@ -3062,20 +3062,27 @@ extension.pages=list=>session?.guest?list:[...list,'demo'];
 extension.stop=()=>demoStop('Demo stopped.');
 
 /** Whispers are sent one by one, so a busy room is not flooded. The brackets keep them readable when someone is gagged or deaf. */
-function demoWhisper(id,text){
-  if(demoOutbox.length<40)demoOutbox.push({id,text:'('+text+' )'});
+function demoWhisper(id,text,greeting=false){
+  if(greeting&&demoOutbox.length>=40)return;
+  // Answers go before introductions: someone is waiting for them
+  const at=greeting?-1:demoOutbox.findIndex(m=>m.greeting);
+  demoOutbox.splice(at<0?demoOutbox.length:at,0,{id,text:'('+text+' )',greeting});
+  if(!greeting)demoSend(now());
 }
 function demoSend(time){
   if(!demoOutbox.length||time-demoSentAt<900)return;
-  const {id,text}=demoOutbox.shift(),target=member(id);
-  if(!target||blocked(id)||ChatRoomOwnerPresenceRule('BlockWhisper',target))return;
+  const {id,text,greeting}=demoOutbox.shift(),target=member(id);
+  if(!target||blocked(id))return;
+  if(ChatRoomOwnerPresenceRule('BlockWhisper',target))return demoTell('A rule of your owner blocks whispers.');
   demoSentAt=time;
   // Sent directly: the game's own function would change the text while you are gagged and use up a reply you are writing
   ServerSend('ChatRoomChat',{Content:text,Type:'Whisper',Target:id,Dictionary:[{SourceCharacter:game.me}]});
+  // The game does not show you this whisper, so say that it went out
+  if(!greeting&&id!==game.me)ChatRoomSendLocal('OSSM demo: answer sent by whisper to player '+id+'.',10000);
 }
 function demoStart(){
   if(!room())return demoTell('Enter a room first.');
-  demoOn=true;demoRoom=scope;demoId=crypto.randomUUID();demoToken=newKey();
+  demoOn=true;demoHinted='';demoRoom=scope;demoId=crypto.randomUUID();demoToken=newKey();
   // Players who are already here are not greeted
   demoSeen.clear();for(const c of game.people)demoSeen.add(c.MemberNumber);
   demoConnect();demoTell('');
@@ -3101,10 +3108,15 @@ function demoConnect(){
 }
 
 // --- Commands
-const DEMO_COMMAND=/^[\s(\u200b]*[/!.\\]*(ossm-(?:link-help|addon-help|install|link))[\s).!]*$/i;
+// Phones turn - into a longer dash or leave a space
+const DEMO_COMMAND=/^[\s(（"'“‘*\u200b]*[/!.\\]*ossm[\s_\u2010-\u2015-]?(link[\s_\u2010-\u2015-]?help|addon[\s_\u2010-\u2015-]?help|install|link)(?:\s+(?:please|pls))?[\s)）"'”’*.!?]*$/i;
+const demoName=text=>{const m=typeof text==='string'&&DEMO_COMMAND.exec(text);return m?'ossm-'+m[1].toLowerCase().replace(/[^a-z]/g,'').replace(/help$/,'-help'):'';};
+let demoHinted='';
+/** Says once why nobody gets an answer, instead of staying silent. */
+function demoHint(why){if(demoHinted!==why){demoHinted=why;ChatRoomSendLocal('OSSM demo: someone asked for a command, but '+why);}}
 /** Answers a command. Always by whisper, also when it was asked in the room chat. */
 function demoCommand(id,text){
-  const name=typeof text==='string'&&DEMO_COMMAND.exec(text)?.[1].toLowerCase();
+  const name=demoName(text);
   if(!name||!demoOn||!eligible(id))return;
   const key=id+name;
   if(now()-(demoAsked.get(key)??-Infinity)<10000)return;
@@ -3120,10 +3132,15 @@ function demoCommand(id,text){
   seen('Demo · link for '+nameOf(id));
 }
 ChatRoomRegisterMessageHandler({Description:'BC OSSM demo',Priority:-1,Callback(data,sender){
-  if(demoOn&&sender&&sender.MemberNumber!==Player.MemberNumber&&(data.Type==='Whisper'||data.Type==='Chat'&&$('#demoChat').checked)){
+  // Your own chat message counts too, so you can try it yourself
+  if(sender&&(data.Type==='Chat'||data.Type==='Emote'||data.Type==='Whisper'&&sender.MemberNumber!==Player.MemberNumber)){
     // A gagged player sends the readable text along
     const original=data.Dictionary?.find?.(e=>typeof e?.Original==='string')?.Original;
-    demoCommand(sender.MemberNumber,original??data.Content);
+    const text=original??data.Content;
+    if(!demoName(text)||!inside())return false;
+    if(!demoOn)demoHint('the demo is off. Start it under OSSM → Demo → Start demo.');
+    else if(data.Type!=='Whisper'&&!$('#demoChat').checked)demoHint('answers to the room chat are off. Turn them on under OSSM → Demo.');
+    else demoCommand(sender.MemberNumber,text);
   }
   return false;
 }});
@@ -3145,7 +3162,7 @@ function demoWelcome(){
   for(const id of fresh){
     demoSeen.add(id);
     if(!$('#demoGreet').checked||!$('#demoWelcome').value.trim()||greeted.has(id)||blocked(id))continue;
-    greeted.set(id,Date.now());demoWhisper(id,$('#demoWelcome').value.trim());
+    greeted.set(id,Date.now());demoWhisper(id,$('#demoWelcome').value.trim(),true);
   }
   store(DEMO_GREETED,JSON.stringify([...greeted].slice(-500)));
 }

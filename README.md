@@ -2,6 +2,8 @@
 
 BC OSSM mirrors supported interactions between your Bondage Club character and other players on a real OSSM Next Gen fuck machine. Choose which interactions trigger movement and set your own speed, depth and stroke length limits. You can also let the whole room, friends or one invited player control the machine, with patterns, sensation, manual position, a voluntary queue, a wheel of fortune, votes and reactions. Use beta 0.3.4 on both sides for shared control.
 
+[Nederlandstalige wiki](wiki/Home.md) · [Rad van Fortuin](wiki/Rad-van-Fortuin.md) · [Stoppen en problemen oplossen](wiki/Stoppen-en-problemen.md)
+
 ## Installation
 
 Choose one of these two ways. Both load the same add-on and always use the current version after a reload.

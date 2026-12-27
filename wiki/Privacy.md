@@ -1,30 +1,30 @@
-# Overlay, camera en privacy
+# Overlay, camera and privacy
 
-## Wie ziet wat?
+## Who can see what?
 
-| Functie | Wie ontvangt informatie? | Hoe zet je het uit? |
+| Feature | Who receives information? | How to turn it off |
 | --- | --- | --- |
-| Positie, diepte en slaglengte | De hele kamer zolang de OSSM verbonden is, ook zonder gedeelde bediening en na **STOP**. Deze gegevens geven geen bedieningsrechten. | Kies **Disconnect** om het verzenden te beëindigen. |
-| OSSM-icoon boven je personage | Standaard zie alleen jij het vervaagde icoon. Je kunt het aan andere spelers met de add-on tonen. | Schakel **Show my BC OSSM icon to others in the room** uit. |
-| Open aanvragen | Tijdens het accepteren van aanvragen ziet de kamer dat je de add-on gebruikt en verzoeken aanneemt, ook met verborgen icoon. | Zet **Accept control requests** uit. |
-| Camera en chat | Spelers met de bijbehorende toestemming. | Trek de betreffende rechten in of beëindig het delen. |
+| Position, depth and stroke length | The entire room while the OSSM is connected, even after **STOP** or when sharing is off. Position updates grant no control. | Select **Disconnect** to end updates. |
+| OSSM icon above your character | By default, only you see the faded icon. You can show it to other players with the add-on. | Turn off **Show my BC OSSM icon to others in the room**. |
+| Open requests | While you accept requests, the room can see that you use the add-on and accept requests, even with the icon hidden. | Turn off **Accept control requests**. |
+| Camera and chat | Players with the corresponding permission. | Revoke those permissions or end sharing. |
 
-## De weergave aanpassen
+## Adjust the overlay
 
-**Show OSSM overlay in the game** toont de laatst bekende positie en grenzen. De weergave van een andere speler kan achterlopen. Controleer de echte machine altijd zelf.
+**Show OSSM overlay in the game** displays the latest known position and limits. Remote displays can lag. Always check the machine itself.
 
-- Sleep **✥** om de overlay te verplaatsen. Klik op **×** om hem lokaal te verbergen. Je kunt hem via de instelling weer tonen.
-- Kies **▤** of vink **Compact controls under the overlay** aan voor compacte bediening.
-- Met **Separate overlay for every machine here** zie je tot acht andere machines tegelijk.
+- Drag **✥** to move the overlay. Select **×** to hide it locally. Use the setting to show it again.
+- Select **▤** or enable **Compact controls under the overlay** for compact controls.
+- Enable **Separate overlay for every machine here** to see up to eight other machines at once.
 
-## Camera en chat gebruiken
+## Use camera and chat
 
-De host kiest **Include camera (no audio)** en geeft zo nodig cameratoegang in de browser. Een toegelaten kijker kiest **Watch camera** in het spel. Met **Picture-in-picture** kun je het beeld in een apart venster bekijken. Na een wijziging van de camera-instellingen moeten kijkers opnieuw verbinden. Een kijker kan video opnemen. De gastpagina zet de camera en microfoon van de gast niet aan.
+The host selects **Include camera (no audio)** and grants camera access in the browser if prompted. An authorized viewer selects **Watch camera** in the game. **Picture-in-picture** opens the video in a separate window. Viewers must rejoin after camera settings change. Viewers can record video. The guest page leaves the guest’s camera and microphone off.
 
-Met **Allow chat** kun je berichten uitwisselen via **Send**. Blokkeren of ghosten beëindigt de toegang tot camera, chat en bediening.
+Enable **Allow chat** to exchange messages using **Send**. Blocking or ghosting ends access to camera, chat and controls.
 
-## Verbinding en opslag
+## Connections and storage
 
-Rechtstreekse verbindingen gebruiken Cloudflare STUN en kunnen je IP-adres aan de andere partij tonen. Houd [uitnodigingen en antwoordcodes](Gastpagina.md) privé. De lokale apparaatverbinding gebruikt het versleutelde OSSM-protocol v2. Opgeslagen verbindingsgegevens staan wel leesbaar in de browser. Gebruik na **Disconnect** de knop **Forget** om die gegevens te verwijderen.
+Direct connections use Cloudflare STUN and may reveal your IP address to the other person. Keep [invitations and reply codes](Guest-page.md) private. The local device connection uses encrypted OSSM protocol v2. The browser stores saved connection details unencrypted. After **Disconnect**, select **Forget** to delete them.
 
-[Terug naar de inhoud](Home.md)
+[Back to contents](Home.md)

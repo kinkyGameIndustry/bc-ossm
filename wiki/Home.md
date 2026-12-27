@@ -1,25 +1,25 @@
 # BC OSSM · Next Gen
 
-Nederlandstalige handleiding voor **beta 0.3.5** en **Bondage Club R135**. De knoppen staan hier in het Engels, net als in het spel. De **host** is de speler met de aangesloten OSSM. Een **gast** krijgt alleen de rechten die de host deelt.
+User guide for **beta 0.3.5** and **Bondage Club R135**. The **host** owns the connected machine. A **guest** can use the controls the host shares.
 
-> Alleen voor volwassenen die allemaal instemmen. Test eerst onbelast en houd de fysieke noodstop binnen bereik. Software kan falen. Deze bèta is getest met simulaties. De werking met echte hardware en in live multiplayer is nog niet bevestigd.
+> For consenting adults only. Test unloaded and keep a physical emergency stop within reach. Software stops can fail. This beta has been tested with simulated game events and a virtual machine. Physical hardware and live multiplayer remain unverified.
 
-## Waar wil je beginnen?
+## What would you like to do?
 
-| Ik wil… | Lees verder |
+| I want to… | Guide |
 | --- | --- |
-| Mijn eigen OSSM aansluiten en testen | [Installatie en verbinding](Installatie-en-verbinding.md) |
-| Limieten instellen of een eigen patroon starten | [Bediening en patronen](Bediening-en-patronen.md) |
-| Weten welke spelacties beweging veroorzaken | [Spelacties en het itemmenu](Spelacties.md) |
-| Kiezen wie mag bedienen of zelf toegang vragen | [Bediening delen](Bediening-delen.md) |
-| De volgende speler loten of op volgorde spelen | [Rad van Fortuin en wachtrij](Rad-van-Fortuin.md) |
-| Een patroon laten kiezen of reageren | [Stemmen en reacties](Stemmen-en-reacties.md) |
-| Eén speler uitnodigen, ook zonder add-on | [Uitnodiging en gastpagina](Gastpagina.md) |
-| Zien wat anderen kunnen volgen | [Overlay, camera en privacy](Privacy.md) |
-| Stoppen of een probleem oplossen | [Stoppen en problemen oplossen](Stoppen-en-problemen.md) |
+| Connect my machine and run a first test | [Installation and connection](Installation-and-connection.md) |
+| Set limits, try a pattern or save a profile | [Controls and patterns](Controls-and-patterns.md) |
+| Understand which game events trigger movement | [Game actions and item controls](Game-actions.md) |
+| Choose who can play or request access | [Sharing controls](Sharing-controls.md) |
+| Pick the next player at random or in order | [Wheel of Fortune and queue](Wheel-of-Fortune.md) |
+| Let players suggest a pattern or send feedback | [Voting and reactions](Voting-and-reactions.md) |
+| Invite one player with or without the add-on | [Invitations and guest page](Guest-page.md) |
+| Check what other players can see | [Overlay, camera and privacy](Privacy.md) |
+| Stop the machine or fix a problem | [Stopping and troubleshooting](Stopping-and-troubleshooting.md) |
 
-**Als host** bepaal je de grenzen. Zodra je **Activate** kiest, kunnen ingeschakelde spelacties of toegestane spelers beweging veroorzaken. Controleer die instellingen vooraf.
+**Hosting?** Check your limits, enabled game modes and permissions before selecting **Activate**. Game actions and authorized players can trigger movement as soon as the machine is active.
 
-**Als gast** open je **OSSM → Controls shared with you** en kies je de host. Zie je **Join queue**? Meld je dan aan en wacht op je beurt. Met een privélink volg je de stappen op de [gastpagina](Gastpagina.md).
+**Joining?** Open **OSSM → Controls shared with you** and select the host. If you see **Join queue**, select it and wait for your turn. If you received a private link, follow the [guest instructions](Guest-page.md).
 
-**Na afloop** vraagt de host met **STOP** of **Escape** een volledige stop aan en controleert de machine zelf. Kies daarna **Disconnect**. Zolang de verbinding in een kamer open is, ontvangt de hele kamer positie, diepte en slaglengte, ook na STOP.
+**Finished?** The host should select **STOP** or press **Escape**, verify that the machine has stopped and select **Disconnect**. While connected in a room, the add-on sends position, depth and stroke length to the entire room, even after STOP.

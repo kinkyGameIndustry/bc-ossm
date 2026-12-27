@@ -10,7 +10,7 @@ Open **OSSM** after [connecting your machine](Installation-and-connection.md). Y
 | **Stroke length** | How far the machine travels back from that point. Stroke length cannot exceed depth. |
 | **Max speed** | Your upper limit, from 1% to 100%. A guest’s speed is a percentage of this limit. |
 | **Duration** | How long the next game pulse lasts, from 1 to 10 seconds. |
-| **Stay active for** | How long movement is allowed after **Activate**. Choose 1, 5, 15 or 30 minutes. |
+| **Stay active for** | How long movement is allowed after **Activate**. Choose 1 minute to 2 hours, or **Until I stop it**. The browser remembers your choice. |
 
 For example, a depth of 30% and a stroke length of 10% give a travel range of 20% to 30%. With a maximum speed of 20%, a guest selecting **Speed** at 50% requests 10% speed.
 

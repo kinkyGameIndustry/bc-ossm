@@ -13,7 +13,7 @@ Enable only the modes you want in the OSSM panel. Check [movement limits](Contro
 
 ## Use the Bondage Club item menu
 
-Open the **Fuck machine** item on the character. In beta 0.3.5 the menu has two tabs.
+Open the **Fuck machine** item on the character. In beta 0.3.6 the menu has two tabs.
 
 - **Speed & position** includes the speed settings and special game modes. Choose **Vaginal** or **Anal** under **Position**. The item always uses **Anal** for characters without a vagina.
 - **Patterns** lists the OSSM patterns. When **Fuck machine** mode is enabled, the real machine uses the selected pattern. Selecting a pattern alone never starts movement.

@@ -1,10 +1,10 @@
 # Sharing controls
 
-Everyone using the add-on should run beta 0.3.5. Agree in advance on who can operate the machine, which features to share and when to stop.
+Everyone using the add-on should run beta 0.3.6. Agree in advance on who can operate the machine, which features to share and when to stop.
 
 ## Set access as the host
 
-In a room, open **Share controls → Who can control**. Choose the audience first. Changing it later pauses the machine and ends the current session. You will need to share and activate again.
+In a room, open **Share controls → Who can control**. Choose the audience first. Changing it later ends sharing and the current session, so you will need to share again. The machine stays active.
 
 | Option | Who gets access? |
 | --- | --- |
@@ -30,7 +30,7 @@ With **Accept control requests** enabled, the whole room can see that you accept
 1. Under **Controls shared with you**, select the host. If turns are enabled, select **Join queue**.
 2. Wait for the host to activate the machine and for your turn. Set **Speed**, **Pattern** and **Sensation**, then select **Start pattern**.
 3. **Manual position** replaces the pattern. Select **Start pattern** again to resume. **Stop motion** cancels your commands.
-4. Switching hosts, hiding the tab or pressing **Escape** cancels your remote commands. Confirm the machine’s actual state with the host.
+4. Switching hosts, hiding your tab or pressing **Escape** cancels your commands to the host’s machine. Confirm the machine’s actual state with the host.
 
 **Stop sharing** ends shared control, chat and temporary access. Game modes may remain active. For a full stop, the owner uses [STOP](Stopping-and-troubleshooting.md).
 

@@ -15,8 +15,8 @@ small{color:#b4c3d9}[hidden]{display:none!important}
 </style>
 <h2>OSSM · Guest session</h2>
 <p id="info">Connecting may reveal your IP address to the host. Your camera and microphone stay off. Adults only.</p>
-<div id="invite"><label>Invitation<br><textarea id="ticket" rows="3" style="width:95%" placeholder="Paste the BCO1 code or the complete invitation link"></textarea></label></div>
-<div id="response" hidden><p>Whisper each part separately to the host in BC. Then wait for the short verification code.</p><div id="parts"></div></div>
+<div id="invite"><label>Invitation<br><textarea id="ticket" rows="3" style="width:95%" placeholder="Paste the complete invitation link"></textarea></label></div>
+<div id="response" hidden><p>Whisper this reply to the host in BC. Then wait for the short verification code.</p><div id="parts"></div></div>
 <button id="join">Connect</button><button id="leave" hidden>Leave</button>
 <video autoplay playsinline muted></video>
 <div id="status" hidden><p id="who" role="status"></p><p id="motion"></p>
@@ -140,49 +140,89 @@ function motionText(r){
   return [r.state,r.moving?'moving'+(r.speed?' · set to '+r.speed+'%':''):'standing still',r.velocity?r.velocity+' mm/s':''].filter(Boolean).join(' · ');
 }
 
+// A guest invitation holds only what differs per connection: keys, addresses and two codec numbers. Both sides know the rest.
+const TWCC='http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01',MDNS=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.local$/;
+const hexBytes=h=>h.match(/../g).map(x=>parseInt(x,16)),bytesHex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+const toUrl=b=>btoa(String.fromCharCode(...b)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+const fromUrl=t=>Uint8Array.from(atob(t.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+function addressBytes(host){
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(host))return [0,...host.split('.').map(Number)];
+  if(MDNS.test(host))return [2,...hexBytes(host.slice(0,36).replaceAll('-',''))];
+  if(!/^[a-f0-9:]+$/i.test(host)||/^fe80/i.test(host))return null;
+  const [a,b]=host.split('::').map(x=>x?x.split(':'):[]),all=b?[...a,...Array(8-a.length-b.length).fill('0'),...b]:a;
+  return all.length===8?[1,...hexBytes(all.map(x=>x.padStart(4,'0')).join(''))]:null;
+}
+/** The parts of a local description that the other side needs. */
+function readSdp(sdp){
+  const get=re=>sdp.match(re)?.[1],print=get(/^a=fingerprint:sha-256 ([A-F0-9:]{95})\r?$/im),first=sdp.split(/^m=/m)[1]??'';
+  const media=[...sdp.matchAll(/^m=(\w+)/gm)].map(m=>m[1]).join(),mids=[...sdp.matchAll(/^a=mid:(\S+)/gm)].map(m=>m[1]).join();
+  const ufrag=get(/^a=ice-ufrag:(\S+)/m),pwd=get(/^a=ice-pwd:(\S+)/m),pt=Number(get(/^a=rtpmap:(\d+) VP8\/90000/m));
+  if(!print||!ufrag||!pwd||media!=='video,application'||mids!=='0,1'||!(pt>0&&pt<128))throw Error('Unsupported description');
+  const found=[...first.matchAll(/^a=candidate:\S+ 1 udp (\d+) (\S+) (\d+) typ (host|srflx)/gim)].map(m=>({order:Number(m[1]),address:addressBytes(m[2]),port:Number(m[3]),outside:m[4]==='srflx'})).filter(c=>c.address&&c.port);
+  const pick=outside=>found.filter(c=>c.outside===outside).sort((a,b)=>b.order-a.order).slice(0,outside?2:4);
+  return {print:hexBytes(print.replaceAll(':','')),ufrag,pwd,pt,twcc:Number(get(new RegExp('^a=extmap:(\\d+)\\S* '+TWCC.replaceAll('.','\\.'),'m')))||0,active:/^a=setup:active/m.test(sdp),paths:[...pick(false),...pick(true)]};
+}
+/** Short text for a description. An answer starts with the beginning of the fingerprint it answers. */
+function shortSdp(sdp,answers=[]){
+  const d=readSdp(sdp),bytes=[...answers.slice(0,4),d.active?1:0,d.pt,d.twcc,...d.print];
+  for(const c of d.paths)bytes.push(c.address[0]+(c.outside?4:0),...c.address.slice(1),c.port>>8,c.port&255);
+  const plain=t=>t.replaceAll('+','-').replaceAll('/','_');
+  return [plain(d.ufrag),plain(d.pwd),toUrl(bytes)].join('.');
+}
+/** The full description for the short text. For an answer, offer holds the own description it belongs to. */
+function longSdp(text,offer=null){
+  const parts=text.split('.');
+  if(parts.length!==3||!parts.every(p=>/^[\w-]+$/.test(p))||text.length>700)throw Error('Invalid text');
+  const [ufrag,pwd]=parts.slice(0,2).map(t=>t.replaceAll('-','+').replaceAll('_','/'));
+  let b=[...fromUrl(parts[2])];
+  if(offer&&b.splice(0,4).some((x,i)=>x!==offer.print[i]))throw Error('Another invitation');
+  if(b.length<35||ufrag.length<4||pwd.length<22)throw Error('Invalid text');
+  const active=b[0]===1,pt=offer?.pt??b[1],twcc=offer?.twcc??b[2],print=b.slice(3,35),paths=[];
+  if(!(pt>0&&pt<128)||twcc>14)throw Error('Invalid text');
+  for(b=b.slice(35);b.length;){
+    const kind=b[0]&3,outside=b[0]&4,size=kind?16:4,a=b.slice(1,1+size),port=b[1+size]*256+b[2+size];
+    if(kind===3||b.length<size+3||paths.length>=6)throw Error('Invalid text');
+    const hex=bytesHex(a),host=kind===0?a.join('.'):kind===1?hex.match(/.{4}/g).join(':'):hex.replace(/^(.{8})(.{4})(.{4})(.{4})/,'$1-$2-$3-$4-')+'.local';
+    paths.push('a=candidate:'+(paths.length+1)+' 1 udp '+((outside?1677729535:2113937151)-paths.length*256)+' '+host+' '+port+' typ '+(outside?'srflx raddr 0.0.0.0 rport 0':'host'));
+    b=b.slice(size+3);
+  }
+  const link=['c=IN IP4 0.0.0.0','a=ice-ufrag:'+ufrag,'a=ice-pwd:'+pwd,'a=fingerprint:sha-256 '+print.map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(':'),'a=setup:'+(offer?active?'active':'passive':'actpass')];
+  return ['v=0','o=- 1 1 IN IP4 127.0.0.1','s=-','t=0 0','a=group:BUNDLE 0 1','a=msid-semantic: WMS *',
+    'm=video 9 UDP/TLS/RTP/SAVPF '+pt,...link,'a=mid:0','a='+(offer?'recvonly':'sendonly'),...(offer?[]:['a=msid:- camera']),'a=rtcp-mux','a=rtcp-rsize','a=rtpmap:'+pt+' VP8/90000',
+    ...['goog-remb','ccm fir','nack','nack pli',...(twcc?['transport-cc']:[])].map(x=>'a=rtcp-fb:'+pt+' '+x),...(twcc?['a=extmap:'+twcc+' '+TWCC]:[]),...paths,'a=end-of-candidates',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',...link,'a=mid:1','a=sctp-port:5000','a=max-message-size:262144',''].join('\r\n');
+}
+
 const $=q=>document.querySelector(q);
 $('#ticket').value=location.hash.slice(1);
 if(location.hash&&location.protocol==='https:')history.replaceState(null,'',location.pathname);
-let pc,dc,stamp,key,expiry,active=false,playing=false,stampAt=0,rights={},fav=[],texts=new Map(),track=[],trackEnd=0,trackSeen=-1e9,limits={d:1,s:1};
+let pc,dc,stamp,expiry,lost,active=false,playing=false,stampAt=0,rights={},fav=[],texts=new Map(),track=[],trackEnd=0,trackSeen=-1e9,limits={d:1,s:1};
 const now=()=>performance.now();
 function end(){
-  clearTimeout(expiry);active=playing=false;
+  clearTimeout(expiry);clearTimeout(lost);active=playing=false;
   $('#response').hidden=$('#status').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;
   $('#controls').hidden=$('form').hidden=$('#leave').hidden=true;
   $('#info').textContent='Session ended or link expired. Ask the host for a new link.';
 }
-async function signal(path,sdp){
-  if(path==='/offer'){
-    const [type,id,body]=$('#ticket').value.trim().split('#').pop().split('.');
-    if(type!=='BCO1'||!/^[a-f0-9]{32}$/.test(id)||!body||body.length>11000)throw Error();
-    key=id;
-    const bin=Uint8Array.from(atob(body.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
-    const r=new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-    let text='';
-    for(;;){
-      const {value,done}=await r.read();
-      if(done)return text;
-      text+=new TextDecoder().decode(value);
-      if(text.length>50000){await r.cancel();throw Error();}
-    }
-  }
-  const stream=new Blob([sdp]).stream().pipeThrough(new CompressionStream('gzip'));
-  const packed=new Uint8Array(await new Response(stream).arrayBuffer());
-  const chunks=btoa(String.fromCharCode(...packed)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'').match(/.{1,1400}/g);
-  if(!chunks||chunks.length>10)throw Error();
-  $('#parts').replaceChildren();
-  chunks.forEach((chunk,i)=>{
-    const field=document.createElement('textarea'),button=document.createElement('button');
-    field.value=['BCA1',key,i+1,chunks.length,chunk].join('.');
-    field.readOnly=true;field.style.width='95%';
-    button.textContent='Copy reply '+(i+1)+' / '+chunks.length;
-    button.onclick=async()=>{
-      field.select();
-      try{await navigator.clipboard.writeText(field.value);button.textContent='Copied · '+(i+1)+' / '+chunks.length;}
-      catch{button.textContent='Press Ctrl+C or ⌘C';}
-    };
-    $('#parts').append(field,button);
-  });
+let offered=[];
+function readInvitation(){
+  const token=$('#ticket').value.trim().split('#').pop();
+  if(!token.startsWith('2.'))throw Error();
+  const sdp=longSdp(token.slice(2));
+  offered=hexBytes(sdp.match(/fingerprint:sha-256 (\S+)/)[1].replaceAll(':',''));
+  return sdp;
+}
+function showReply(sdp){
+  const field=document.createElement('textarea'),button=document.createElement('button');
+  field.value='BCA2.'+shortSdp(sdp,offered);
+  field.readOnly=true;field.rows=3;field.style.width='95%';
+  button.textContent='Copy reply';
+  button.onclick=async()=>{
+    field.select();
+    try{await navigator.clipboard.writeText(field.value);button.textContent='Copied';}
+    catch{button.textContent='Press Ctrl+C or ⌘C';}
+  };
+  $('#parts').replaceChildren(field,button);
   $('#response').hidden=false;
   $('#info').textContent='Send the reply privately. It contains network details.';
 }
@@ -193,7 +233,7 @@ $('#join').onclick=async()=>{
   try{
     pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
     pc.ontrack=e=>{$('video').srcObject=new MediaStream([e.track]);};
-    pc.onconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.connectionState))end();};
+    pc.onconnectionstatechange=()=>{clearTimeout(lost);const state=pc?.connectionState;if(state==='failed')end();if(state==='disconnected')lost=setTimeout(end,10000);};
     pc.ondatachannel=e=>{
       dc=e.channel;dc.onclose=end;
       const confirmCode=()=>{
@@ -211,18 +251,20 @@ $('#join').onclick=async()=>{
         if(typeof msg.active==='boolean')showState(msg);
         if(msg.track)addTrack(msg.track);
         if(msg.modes)showModes(msg.modes);
+        // Again whenever the host changes what is shared
         if(msg.ready){
-          $('video').hidden=msg.camera===false;
-          $('#info').textContent='Connected · '+(msg.control?'Control within host limits':'View only')+(msg.chat?' · Chat enabled':'');
+          if(!msg.control){active=playing=false;refresh();}
+          $('video').hidden=msg.camera===false;if(msg.camera!==false)$('video').play().catch(()=>{});
+          $('#info').textContent='Connected · '+(msg.control?'Control within host limits':msg.camera||msg.chat?'View only':'Nothing shared right now')+(msg.chat?' · Chat enabled':'');
           $('#controls').hidden=!msg.control;$('#status').hidden=false;$('form').hidden=!msg.chat;
         }
         if(msg.text)log('Host · '+msg.text);
       };
     };
-    await pc.setRemoteDescription({type:'offer',sdp:await signal('/offer')});
+    await pc.setRemoteDescription({type:'offer',sdp:readInvitation()});
     await pc.setLocalDescription(await pc.createAnswer());
     if(pc.iceGatheringState!=='complete')await new Promise(r=>{pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')r();};setTimeout(r,5000);});
-    await signal('/answer',pc.localDescription.sdp);
+    showReply(pc.localDescription.sdp);
 
     clearTimeout(expiry);
     expiry=setTimeout(()=>{if(dc?.readyState!=='open')end();},300000);
@@ -315,6 +357,6 @@ requestAnimationFrame(function draw(){
 function stopMotion(){playing=moveAllowed=false;send({stop:true});refresh();}
 $('#stop').onclick=stopMotion;
 window.addEventListener('keydown',e=>{if(e.key==='Escape')stopMotion();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMotion();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(playing)stopMotion();moveAllowed=false;});
 $('#leave').onclick=end;window.addEventListener('pagehide',end);
 </script></html>

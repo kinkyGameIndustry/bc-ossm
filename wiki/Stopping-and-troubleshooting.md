@@ -10,10 +10,16 @@
 | **Pause** | Pauses movement. Only the host can activate again. |
 | **Stop motion** or guest **STOP** | Cancels your own commands. Other players or game actions can still cause movement. Cancelling an ongoing manual move requests a full device stop. |
 | **Stop machine** reaction | Requests a full device stop even outside your turn. The owner can also use **STOP** to revoke all shared access. |
-| **Stop sharing** or **Revoke** | Ends room sharing or the private session respectively. Game modes may remain active. |
+| **Stop sharing** or **Revoke** | Ends room sharing or the private session, and what those players were moving. Your machine stays active and game modes can still move it. |
 | **Disconnect** | Closes the connection and ends position updates. Verify standstill first. |
 
 **Requested** shows what the add-on asked for. **Reported** shows the machine’s response. An orange warning means the movement states differ, for example while the machine slows down. **Still moving** means the device is still reporting movement. If the connection drops, the current state may be unknown.
+
+## What stops the machine, and what does not?
+
+The machine **stays active** when you switch to another tab, open your wardrobe, a profile or the settings, change modes or access, or when a guest joins, leaves or loses the connection. If the game server drops out, your own machine goes on for up to a minute; other players cannot control it during that time.
+
+The machine **stops** when you leave the room, close or reload the page, lose the connection to the OSSM, or when the time under **Stay active for** runs out. Pause and stop commands from players with access also work. The device itself stops when it hears nothing from the add-on for about two seconds, for example when your computer goes to sleep.
 
 ## Common problems
 
@@ -21,7 +27,7 @@
 | --- | --- |
 | No OSSM button | Check the [installation](Installation-and-connection.md), domain and R135 version. Reload the game and look under **Preferences → Extensions**. |
 | Connection fails | Check the Wi-Fi network, host, key, six-digit device code, WebSocket v2 firmware and browser permission for local network access. |
-| **Activate** fails | Keep the game tab visible, enter a room and check the connection and current operator. Use **Take over** if needed, or calibrate with the full travel range clear. Stroke length cannot exceed depth. |
+| **Activate** fails | Enter a room and check the connection and current operator. Use **Take over** if needed, or calibrate with the full travel range clear. Stroke length cannot exceed depth. |
 | Manual position unavailable | Check that the device supports it, the maximum speed is at least 2% and the host has enabled **Allow manual position**. |
 | A player cannot operate the machine | Check the version, audience, temporary access, permissions, activation timer and [whose turn it is](Wheel-of-Fortune.md). |
 | Voting will not start | Start sharing and check that the device offers at least two patterns. |

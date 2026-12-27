@@ -3,7 +3,8 @@ BC OSSM beta 0.3.4 · Bondage Club R135
 BC OSSM mirrors supported interactions between your character and other players on a real OSSM Next Gen fuck machine, and lets players you choose control it. Only enable what you want to use.
 
 Installation
-Use the FUSAM Addon Manager in Bondage Club. Once the catalog entry is published, select BC OSSM · Next Gen → Browser → stable. Reload the game. Open OSSM in the bottom right corner or choose Preferences → Extensions → BC OSSM.
+Violentmonkey: install the Violentmonkey browser extension, open https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js and confirm the installation. Reload the game.
+FUSAM: use the FUSAM Addon Manager in Bondage Club. Once the catalog entry is published, select BC OSSM · Next Gen → Browser → stable. Reload the game. Open OSSM in the bottom right corner or choose Preferences → Extensions → BC OSSM.
 
 Connection
 Connect to the same Wi-Fi network as your Next Gen. Paste your M5 viewer link into Key or enter the local host, WebSocket key and six-digit device code separately. Select Save and Connect. Allow local network access if prompted. The browser must permit a local WebSocket from an HTTPS page. The machine uses encrypted OSSM protocol v2.

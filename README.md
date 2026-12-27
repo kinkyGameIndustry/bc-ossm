@@ -4,7 +4,17 @@ BC OSSM mirrors supported interactions between your Bondage Club character and o
 
 ## Installation
 
-Use only the in-game FUSAM Addon Manager. Once [the catalog request](https://gitlab.com/Sidiousious/bc-addon-loader/-/merge_requests/88) is accepted and published, search for **BC OSSM · Next Gen**, select **Browser → stable** and reload Bondage Club R135.
+Choose one of these two ways. Both load the same add-on and always use the current version after a reload.
+
+### Violentmonkey
+
+1. Install [Violentmonkey](https://violentmonkey.github.io/) in your browser.
+2. Open [**BCOSSM.user.js**](https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js) and confirm the installation.
+3. Reload Bondage Club R135.
+
+### FUSAM Addon Manager
+
+Once [the catalog request](https://gitlab.com/Sidiousious/bc-addon-loader/-/merge_requests/88) is accepted and published, search for **BC OSSM · Next Gen**, select **Browser → stable** and reload Bondage Club R135.
 
 ## Device setup
 

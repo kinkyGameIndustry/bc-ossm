@@ -646,13 +646,15 @@ function connectMachine({url,key,code},take,tell,onClose){
       // Firmware pause can finish the last target. An explicit cancellation must abort it.
       stopping=true;halt();tell({manualAborted:true});
     }
-    function finish(error,busy=false){
+    /** retry: the connection was lost, without anyone asking for it. */
+    function finish(error,busy=false,retry=false){
       if(closed)return;
       closed=true;endTimer();
+      retry=retry&&auth&&!stopping;
       try{halt();}catch{}
       if(stopping||auth)error=(error?error+' · ':'')+'Standstill unknown. Verify on the device.';
       if(error)tell({error,busy,operator:busy&&machine&&!machine.you?machine.operator:null});
-      ws?.close();onClose();
+      ws?.close();onClose(retry,busy);
     }
     function still(){
       return auth&&!stopping&&machine&&machine.moving===false&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&
@@ -665,7 +667,8 @@ function connectMachine({url,key,code},take,tell,onClose){
     const endTimer=every(150,()=>{
       const now=Date.now();
       if(!auth&&now-opened>8000)return finish('OSSM is not responding');
-      if(now-last>2500||deadline&&now>=deadline||auth&&now-seen>2500)return finish('Connection or session timed out');
+      if(deadline&&now>=deadline)return finish('Time expired');
+      if(now-last>2500||auth&&now-seen>2500)return finish(now-last>2500?'The game stood still for a moment':'The OSSM did not answer for a moment',false,true);
       if(home&&now>=home)return finish('Calibration timed out');
       if(auth&&now-ping>=450){send({type:'ping'});ping=now;}
       // What the device itself says, apart from what was requested here
@@ -690,7 +693,7 @@ function connectMachine({url,key,code},take,tell,onClose){
           if(auth&&deadline)send({type:'pause'});
           clearMotion();deadline=0;return;
         }
-        if(Math.abs(now-m.time)>600||!Number.isFinite(m.time)||now-last>2500)return finish('Expired command');
+        if(Math.abs(now-m.time)>600||!Number.isFinite(m.time)||now-last>2500)return finish('The game stood still for a moment',false,true);
         last=now;
         if(m.type==='home'){
           // The firmware homes before it plays. Pattern None then holds still.
@@ -752,7 +755,7 @@ function connectMachine({url,key,code},take,tell,onClose){
     }
     try{ws=new WebSocket(url);}catch{return finish('WebSocket blocked. Check local network access and the OSSM address.');}
     ws.binaryType='arraybuffer';
-    ws.onclose=ws.onerror=()=>finish('Connection failed. Check Wi-Fi, local network access and the device address.');
+    ws.onclose=ws.onerror=()=>finish('Connection failed. Check Wi-Fi, local network access and the device address.',false,true);
     ws.onmessage=e=>{
       if(closed)return;
       try{
@@ -805,6 +808,8 @@ function connectMachine({url,key,code},take,tell,onClose){
           if(speed&&msg.state==='active')started=true;
           if(started&&speed&&['paused','ready'].includes(msg.state))return finish('Stopped externally');
         }
+        // The OSSM stops by itself after two seconds without a message
+        if(auth&&(msg.type==='control'&&msg.state==='lost'||msg.type==='error'&&msg.code==='not_in_control'))return finish('The OSSM lost contact for a moment',false,true);
         if(msg.type==='control')auth=false;
         if(msg.type==='control'||msg.type==='error')finish('Control stopped: '+(msg.code||msg.state));
       }catch{finish('Check the OSSM key and protocol version');}
@@ -825,6 +830,7 @@ header,footer,nav{display:flex;align-items:center;gap:6px}
 header{justify-content:space-between}
 #label{margin:0;font-weight:600;overflow-wrap:anywhere;min-width:0}
 nav{pointer-events:auto;gap:4px}
+#controlledBy{margin:2px 0;font-size:14px;font-weight:600;color:#aebcd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#controlledBy.busy{color:#86f5da}
 svg{width:100%;height:auto;display:block}
 footer{justify-content:space-between;color:#ddd2ff;font-variant-numeric:tabular-nums;flex-wrap:wrap}
 #position{color:#86f5da;font-size:14px}
@@ -839,6 +845,7 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
 [hidden]{display:none!important}
 </style>
 <header><p id="label"></p><nav><button id="grip" title="Drag to move" aria-label="Move overlay">✥</button><button id="hide" title="Hide overlay" aria-label="Hide overlay">×</button><button id="more" title="Show or hide compact controls" aria-label="Compact controls">▤</button></nav></header>
+<p id="controlledBy" hidden></p>
 <svg viewBox="0 0 1000 200" aria-hidden="true">
 <defs>
 <linearGradient id="rod" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f8"/><stop offset=".5" stop-color="#a9a9b5"/><stop offset="1" stop-color="#6d6d78"/></linearGradient>
@@ -901,7 +908,7 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
   $('more').onclick=()=>onMore?.();
   const x=p=>START-LEN*Math.min(1,Math.max(0,p));
   let follow=null,enabled=id!==null||stored(KEY)!=='off';
-  let real=null,label='';
+  let real=null,label='',who=null;
   const percent=n=>Math.round(Math.max(0,Math.min(1,n))*100)+'%';
   let running=false,last=0,drawn='';
   // Runs only while there is something to show. A new sample or wake() starts it again.
@@ -917,12 +924,13 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     if(!box.hidden&&time-last<FRAME_MS)return true;
     last=time;
     let p=null,lo=0,hi=0;
-    if(real&&time-real.at<1500){p=real.position;lo=real.lo;hi=real.hi;}
-    else{const v=follow?.();if(v){p=v.p;lo=v.lo;hi=v.hi;label=v.label||'';}}
+    if(real&&time-real.at<1500){p=real.position;lo=real.lo;hi=real.hi;who=real.who;}
+    else{const v=follow?.();if(v){p=v.p;lo=v.lo;hi=v.hi;label=v.label||'';who=v.who;}}
     const hidden=!enabled||p===null;
     if(box.hidden!==hidden)box.hidden=hidden;
     if(hidden)return false;
     setText($('label'),label);
+    $('controlledBy').hidden=!who;setText($('controlledBy'),who?.text??'');$('controlledBy').classList.toggle('busy',!!who?.busy);
     // A machine standing still costs nothing to draw
     const slim=!$('meter').hidden,now=[p,lo,hi,slim].join();
     if(now===drawn)return true;
@@ -944,9 +952,9 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     /** Called when the overlay hides itself, so the panel can follow. */
     set ontoggle(f){onToggle=f;},
     /** A real sample from the machine: position and limits as fractions of the rail. */
-    real(position,lo,hi,text){real={position,lo,hi,at:performance.now()};label=text||'';wake();},
+    real(position,lo,hi,text,who){real={position,lo,hi,who,at:performance.now()};label=text||'';wake();},
     wake,
-    /** Another machine to show while this player has none: a function that returns {p,lo,hi,label} or null. */
+    /** Another machine to show while this player has none: a function that returns {p,lo,hi,label,who} or null. */
     follow(f){follow=f;},
     clear(){real=null;},
     /** Back to the standard place at the bottom. */
@@ -1111,7 +1119,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 </div>
 </details><div data-pages="controls offline" class="row"><button id="connect">Connect</button><button id="arm" class="primary">Activate</button></div>
 <div data-pages="controls offline" class="row"><button id="take" hidden>Take over</button><button id="home" hidden>Calibrate</button></div>
-<p id="note" role="status"></p>
+<p id="note" role="status"></p><small id="lastStop" hidden></small>
 <div id="own" hidden><div data-pages="controls" class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
 <div data-pages="controls" id="ownDrive"><p id="ownWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="ownMotion" class="motion"></p></div><p data-pages="controls" id="seen">No game action detected yet.</p>
 <p id="selectedPattern" data-pages="controls" class="tabOnly"></p><label data-pages="patterns">Pattern<select id="pattern"><option value="">Simple Stroke</option></select></label>
@@ -1189,7 +1197,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 <nav><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav><div id="toasts" role="status" aria-live="polite"></div>`;
 const $=q=>ui.querySelector(q), modes=new Set(), now=()=>performance.now();
 // What a variant of the add-on may add; see demo.js
-const extension={allowed:()=>false,pages:list=>list,tick(){},stop(){}};
+const extension={allowed:()=>false,pages:list=>list,tick(){},stop(){},holder:()=>undefined};
 let openVideo=()=>navigator.mediaDevices.getUserMedia({video:true,audio:false});
 let socket,drive,armed=0,previous,pulses={},session,scope='',partner,wasAway=false;
 /** A checkbox that stays the way the player left it. */
@@ -1265,8 +1273,14 @@ const MINUTES='bcossm.v5.minutes';
 const hasOption=(select,value)=>[...select.options].some(o=>o.value===value);
 if(hasOption($('#minutes'),stored(MINUTES)))$('#minutes').value=stored(MINUTES);
 $('#minutes').onchange=()=>{store(MINUTES,$('#minutes').value);};
+/** Keeps the reason of the last stop in view, because the note above it changes. */
+function lastStop(why){
+  $('#lastStop').hidden=false;
+  setText($('#lastStop'),'Last stop: '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+why);
+}
 function halt(message,hard=false){
   const running=armed;
+  if(running)lastStop(message||'STOP');
   armed=0;pulses={};resetRemote();requested=0;
   if(session?.activeControl)session.refresh=0;
   if(hard&&socket){drive=canHome=false;machineState='Stop requested…';}
@@ -1274,12 +1288,22 @@ function halt(message,hard=false){
   if(running||hard)transmit({type:hard?'stop':'disarm'});
 }
 function stop(message=''){
+  if(retryUntil){cancelRetry();machineState='Offline';}
   halt(message,true);
   cancelHost();endSharing();revoke();dismiss();leaveRoom(true);extension.stop();
 }
 $('#stop').onclick=()=>stop();
 
-window.addEventListener('keydown',e=>{if(e.key==='Escape')stop();},true);
+// The game uses Escape to close its own windows. Once stops all movement; twice, or holding it, also ends sharing and the demo.
+let escapeAt=-Infinity;
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const again=now()-escapeAt<1500;escapeAt=now();
+  if(again||!armed&&(report?.moving||/^(Calibrating|Stop requested)/.test(machineState)))return stop('Escape');
+  cancelHost();
+  if(session?.guest)$('#pause').click();
+  if(armed)halt('Paused with Escape. Select Activate to go on. Press Escape twice for a full stop.');
+},true);
 // Your own machine goes on in a hidden tab. Commands to someone else's machine end: you no longer see what you do.
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)return;
@@ -1434,20 +1458,31 @@ function remotePattern(id,idx){
   if(!patternList.some(p=>p.idx===idx))return;
   if(chosenPattern()===idx)return;
   $('#pattern').value=String(idx);
-  seen('#'+id+' chose pattern '+patternList.find(p=>p.idx===idx).name);
+  seen(named(id)+' chose pattern '+patternList.find(p=>p.idx===idx).name);
 }
 function remoteSensation(id,v){
   if(Math.abs(v)>100||v===value('sensation'))return;
-  setRange('sensation',v);seen('#'+id+' set sensation to '+v);
+  setRange('sensation',v);seen(named(id)+' set sensation to '+v);
 }
 const OPERATORS={you:'You',free:'Nobody',m5:'M5 remote',ble:'Bluetooth remote',viewer:'Live viewer (ossm.local)',ost:'OSSM Streaming Tools',app:'Another app',unknown:'Unknown'};
 function transmit(data){
   if(socket)try{return socket.command({...data,time:Date.now()});}catch{socket?.close();}
 }
-function disconnect(){
-  socket=null;drive=canHome=false;machineState='Offline';report=null;endSharing();
-  armed=0;pulses={};resetRemote();revoke();dismiss();closeViewers();
+let retryAt=0,retryUntil=0,retries=0;
+function cancelRetry(){retryAt=retryUntil=retries=0;}
+/** The connection ended. After a loss it comes back by itself, with sharing and guests kept; the machine itself stays inactive. */
+function disconnect(lost,busy){
+  if(armed)lastStop('Connection interrupted');
+  socket=null;drive=canHome=false;report=null;
+  armed=0;pulses={};resetRemote();
   live=null;machineConnected(false);overlay.clear();
+  if(session?.activeControl)session.refresh=0;
+  if(!busy&&(lost||retryUntil>now())){
+    if(!retryUntil)retryUntil=now()+60000;
+    retryAt=now()+Math.min(8000,1000*2**retries++);
+    machineState='Reconnecting…';note('Connection interrupted. The OSSM stops by itself. Reconnecting…');return;
+  }
+  cancelRetry();machineState='Offline';endSharing();revoke();dismiss();closeViewers();
 }
 $('#connect').onclick=()=>{
   if(socket){operator=null;stop();socket?.close();return;}
@@ -1460,10 +1495,15 @@ $('#home').onclick=()=>{
   confirmHome=0;note('Calibrating. STOP or Escape stops it.');transmit({type:'home'});
 };
 function connect(take){
-  $('#take').hidden=true;operator=null;
+  $('#take').hidden=true;operator=null;cancelRetry();
   try{if(!credentials||$('#secret').value||$('#pin').value)saveSettings();}
   catch(e){$('#settings').open=true;selectPage('shared');return note(e.message);}
   machineState='Connecting…';
+  openMachine(take);
+}
+function openMachine(take){
+  retryAt=0;
+  const pattern=retryUntil?chosenPattern():null;
   socket=connectMachine(credentials,take,m=>{
     if(m.manualDone){manualOwner=null;manualUntil=0;return;}
     if(m.manualAborted){
@@ -1476,11 +1516,12 @@ function connect(take){
     if('motion' in m){
       live={depth:m.depth,stroke:m.stroke,manual:m.manual};
       machineMotion({position:m.motion,depth:m.depth,stroke:m.stroke});
-      return overlay.real(m.motion,m.depth-m.stroke,m.depth,ownLabel());
+      return overlay.real(m.motion,m.depth-m.stroke,m.depth,ownLabel(),ownWho());
     }
-    if(m.patterns){machineChoice='';patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,m.pattern);canManual=m.manual;return;}
+    if(m.patterns){machineChoice='';patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,pattern??m.pattern);canManual=m.manual;return;}
     if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
-    report=m.report;machineState=m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
+    if(retryUntil&&m.state!=='Connecting…'){cancelRetry();note('Connected again. Calibrate if asked, then select Activate.');}
+    report=m.report;machineState=retryUntil?'Reconnecting…':m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
   },disconnect);
 }
 const ownLabel=()=>'Your OSSM · live'+(live?.manual?' · manual':'')+(armed?' · requested '+requested+'%':'')+' · '+(report?report.moving?'reported moving':'reported still':'no recent report');
@@ -1510,7 +1551,7 @@ function remoteMove(id,m){
   if(m.play===true){
     if(!Number.isInteger(m.power)||m.power<1||m.power>100)return;
     if(Number.isInteger(m.pattern)&&String(m.pattern)!==$('#pattern').value)remotePattern(id,m.pattern);
-    if(remotePulses.get(id)?.factor!==m.power/100)seen('#'+id+' plays at '+m.power+'%'+(armed?' · moving':' · click Activate first'));
+    if(remotePulses.get(id)?.factor!==m.power/100)seen(named(id)+' plays at '+m.power+'%'+(armed?' · moving':' · click Activate first'));
     if(id!==game.me){ownPlaying=false;remotePulses.delete(game.me);}
     manualOwner=null;manualUntil=0;remotePulse(id,'play',m.power/100,4500);return;
   }
@@ -1626,8 +1667,7 @@ overlay.follow(()=>{
   if(followed!==null&&!eligible(followed))followed=null;
   const id=followed,v=id&&trackAt(id);
   if(!v)return null;
-  const by=session?.guest?session.by:shares.get(id)?.by;
-  return {p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of #'+id+' · live'+(by?' · controlled by '+(by===game.me?'you':nameOf(by)):'')};
+  return {p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of '+named(id)+' · live',who:session?.guest?session.live?whoLine(session.by,undefined,session.active):null:shareWho(shares.get(id))};
 });
 $('#overlay').onchange=()=>{
   overlay.enabled=$('#overlay').checked;
@@ -1860,7 +1900,7 @@ function tick(){
   const time=now(),here=room();
   const apart=away();
   if(here!==scope&&!apart){
-    if(armed||session||sharing||hostTarget||watching)stop('Session stopped');
+    if(armed||session||sharing||hostTarget||watching)stop(here?'You entered another room':'You left the room');
     if(scope!==here){told.clear();toldAt.clear();shares.clear();nearby.clear();heard.clear();presenceSent='';partner=followed=null;resetTracks();$('#who').replaceChildren();scope=here;}
   }
   // Back in the same room: the others lost sight of what was shared
@@ -1877,6 +1917,7 @@ function tick(){
     // The explanations are long and rarely change
     if(session.toldPatterns!==patternList){session.toldPatterns=patternList;session.dc.send(JSON.stringify({patterns:patternList}));}
   }
+  if(retryAt&&time>=retryAt&&!socket)openMachine(false);
   extension.tick(time,apart);
   if(armed){
     const current=game.items;
@@ -1897,9 +1938,9 @@ function tick(){
   transmit({type:'tick',speed:requested,pattern:chosenPattern(),sensation:value('sensation')});
   setText($('#connect'),socket?'Disconnect':'Connect');
   // The red STOP is for the player with the machine; others stop with Stop motion
-  $('#own').hidden=$('#arm').hidden=$('#stop').hidden=!socket;
+  $('#own').hidden=$('#arm').hidden=$('#stop').hidden=!socket&&!retryUntil;
   machineConnected(!!socket);
-  if(socket&&live&&own.at)overlay.real(own.p,live.depth-live.stroke,live.depth,ownLabel());
+  if(socket&&live&&own.at)overlay.real(own.p,live.depth-live.stroke,live.depth,ownLabel(),ownWho());
   overlay.wake();for(const o of extras.values())o.wake();
   if(hostPlaying&&time-hostAlive>2000)hostPlay();
   if(guestPlaying&&!session?.guest)cancelGuest();
@@ -2274,6 +2315,8 @@ const MAX_VIEWERS=10;
 const viewers=new Map();
 let roomStream=null,roomStreamWait=null,watching=null;
 const playerName=id=>game.people.find(c=>c.MemberNumber===id)?.Name??'',nameOf=id=>playerName(id)+' #'+id;
+/** Only the name, for what is shown over the game. */
+const named=id=>playerName(id)||'a player';
 const roomOffer=()=>({camera:$('#roomCamera').checked,chat:$('#roomChat').checked});
 function roomLog(text,where='#roomLog'){
   const el=$(where);el.hidden=false;el.textContent=(el.textContent+'\n'+text).trim().slice(-1800);el.scrollTop=el.scrollHeight;
@@ -2470,6 +2513,16 @@ function controller(){
   if(strongest)return strongest.from??game.me;
   return strengthAt(time)>0?game.me:null;
 }
+/** The line in the overlay: who moves the machine, else whose turn it is. */
+function whoLine(by,holder,active){
+  const name=id=>id===game.me?'you':named(id);
+  if(isMember(by))return {text:'🎮 Controlled by '+name(by),busy:true};
+  if(!active)return {text:'⏸ Paused',busy:false};
+  if(isMember(holder))return {text:holder===game.me?'Your turn':'Turn of '+name(holder),busy:false};
+  return {text:'Nobody is controlling',busy:false};
+}
+const ownWho=()=>whoLine(controller(),extension.holder()??turn?.id,!!armed);
+const shareWho=s=>s?whoLine(s.by,s.turn?.id,s.active):null;
 function portrait(canvas,id){
   const c=canvas.getContext('2d'),S=canvas.width;
   c.clearRect(0,0,S,S);
@@ -2483,7 +2536,7 @@ function portrait(canvas,id){
   c.fillText((CharacterNickname(C)||'?').slice(0,1).toUpperCase(),S/2,S*.54);
 }
 function showWho(el,id,idle){
-  const text=id===null||id===undefined?idle:'Controlled by '+(id===game.me?'you':nameOf(id)),span=el.querySelector('span'),time=now();
+  const text=id===null||id===undefined?idle:'Controlled by '+(id===game.me?'you':named(id)),span=el.querySelector('span'),time=now();
   setText(span,text);
   const canvas=el.querySelector('canvas');
   canvas.hidden=!isMember(id);
@@ -2799,7 +2852,7 @@ function extraOverlays(){
     if(extras.has(id))continue;
     let slot=0;while([...extras.values()].some(o=>o.slot===slot))slot++;
     const o=createOverlay(id,slot);o.slot=slot;extras.set(id,o);applyAppearance(o);
-    o.follow(()=>{const v=eligible(id)&&trackAt(id);return v?{p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:nameOf(id)+' · live'}:null;});
+    o.follow(()=>{const v=eligible(id)&&trackAt(id);return v?{p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:named(id)+' · live',who:shareWho(shares.get(id))}:null;});
     o.ontoggle=()=>{hiddenExtras.add(id);};
   }
 }

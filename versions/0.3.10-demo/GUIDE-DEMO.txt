@@ -6,7 +6,7 @@ Start
 1. Connect and calibrate your OSSM and set a low depth, stroke and maximum speed. Everyone in the room can get the controls.
 2. Open OSSM → Demo and choose what guests get. Camera is always off until you turn it on.
 3. Select Start demo, then Bediening → Activate. Stay with the machine and keep the physical emergency stop within reach.
-The demo ends when you leave the room, press STOP or Escape, or reload. Start it again in the next room.
+The demo ends when you leave the room, press STOP, press Escape twice, or reload. Escape once only pauses the machine. Start it again in the next room.
 
 Commands for players, by whisper to you or in the room chat. The answer is always a whisper.
 ossm-link         a private link to control the machine in a browser, without a code

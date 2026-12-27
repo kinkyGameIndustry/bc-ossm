@@ -1,6 +1,6 @@
 # Invitations and guest page
 
-For a private session, the host selects **Share controls → Who can control → Only the player I invite**. Select the player and verify their member number. Choose separately whether to allow patterns and speed, manual position, camera without audio and chat.
+For a private session, the host selects **Share controls → Who can control → Only the player I invite**. Select the player and verify their member number. Choose separately whether to allow patterns and speed, manual position and chat.
 
 > Invitations and replies contain network details. Use private messages only. A direct connection can reveal your IP address. Keep the M5 link, machine key and device code private.
 

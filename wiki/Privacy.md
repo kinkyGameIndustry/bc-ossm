@@ -1,4 +1,4 @@
-# Overlay, camera and privacy
+# Overlay and privacy
 
 ## Who can see what?
 
@@ -7,7 +7,7 @@
 | Position, depth and stroke length | The entire room while the OSSM is connected, even after **STOP** or when sharing is off. Position updates grant no control. | Select **Disconnect** to end updates. |
 | OSSM icon above your character | By default, only you see the faded icon. You can show it to other players with the add-on. | Turn off **Show my BC OSSM icon to others in the room**. |
 | Open requests | While you accept requests, the room can see that you use the add-on and accept requests, even with the icon hidden. | Turn off **Accept control requests**. |
-| Camera and chat | Players with the corresponding permission. | Revoke those permissions or end sharing. |
+| Chat | Players with chat access. | Turn off **Allow chat** or end sharing. |
 
 ## Adjust the overlay
 
@@ -17,11 +17,9 @@
 - Select **▤** or enable **Compact controls under the overlay** for compact controls.
 - Enable **Separate overlay for every machine here** to see up to eight other machines at once.
 
-## Use camera and chat
+## Use chat
 
-The host selects **Include camera (no audio)** and grants camera access in the browser if prompted. An authorized viewer selects **Watch camera** in the game. **Picture-in-picture** opens the video in a separate window. Viewers must rejoin after camera settings change. Viewers can record video. The guest page leaves the guest’s camera and microphone off.
-
-Enable **Allow chat** to exchange messages using **Send**. Blocking or ghosting ends access to camera, chat and controls.
+Enable **Allow chat** to exchange messages using **Send**. Blocking or ghosting ends access to chat and controls.
 
 ## Connections and storage
 

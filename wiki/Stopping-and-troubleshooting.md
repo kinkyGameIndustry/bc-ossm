@@ -6,7 +6,7 @@
 
 | Button | What happens? |
 | --- | --- |
-| Owner’s **STOP** or **Escape** | Requests a full stop and revokes shared controls, camera and chat. Verify standstill. You may need to recalibrate before restarting. |
+| Owner’s **STOP** or **Escape** | Requests a full stop and revokes shared controls and chat. Verify standstill. You may need to recalibrate before restarting. |
 | **Pause** | Pauses movement. Only the host can activate again. |
 | **Stop motion** or guest **STOP** | Cancels your own commands. Other players or game actions can still cause movement. Cancelling an ongoing manual move requests a full device stop. |
 | **Stop machine** reaction | Requests a full device stop even outside your turn. The owner can also use **STOP** to revoke all shared access. |

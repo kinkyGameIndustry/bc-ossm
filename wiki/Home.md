@@ -15,7 +15,7 @@ User guide for **beta 0.3.5** and **Bondage Club R135**. The **host** owns the c
 | Pick the next player at random or in order | [Wheel of Fortune and queue](Wheel-of-Fortune.md) |
 | Let players suggest a pattern or send feedback | [Voting and reactions](Voting-and-reactions.md) |
 | Invite one player with or without the add-on | [Invitations and guest page](Guest-page.md) |
-| Check what other players can see | [Overlay, camera and privacy](Privacy.md) |
+| Check what other players can see | [Overlay and privacy](Privacy.md) |
 | Stop the machine or fix a problem | [Stopping and troubleshooting](Stopping-and-troubleshooting.md) |
 
 **Hosting?** Check your limits, enabled game modes and permissions before selecting **Activate**. Game actions and authorized players can trigger movement as soon as the machine is active.

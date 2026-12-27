@@ -13,9 +13,9 @@ In a room, open **Share controls → Who can control**. Choose the audience firs
 | **Only players I approve** | Players you explicitly grant access to. |
 | **Only the player I invite** | One player through a [private invitation](Guest-page.md). |
 
-Your choice also applies to supported game actions. Items follow [game permissions](Game-actions.md). Blocking or ghosting a player ends their access to controls, video and chat.
+Your choice also applies to supported game actions. Items follow [game permissions](Game-actions.md). Blocking or ghosting a player ends their access to controls and chat.
 
-Choose each permission separately. **Allow patterns and speed** gives access to patterns and speed. **Allow manual position** lets the player choose a position. **Include camera (no audio)** and **Allow chat** work independently of movement. Check [what other players can see](Privacy.md) first.
+Choose each permission separately. **Allow patterns and speed** gives access to patterns and speed. **Allow manual position** lets the player choose a position. **Allow chat** lets players exchange messages independently of movement. Check [what other players can see](Privacy.md) first.
 
 Optionally set up [turns or the Wheel of Fortune](Wheel-of-Fortune.md). Select **Start sharing**, then check your limits and game modes. Select **Activate** to allow movement. The panel shows the current operator’s name and portrait.
 
@@ -32,6 +32,6 @@ With **Accept control requests** enabled, the whole room can see that you accept
 3. **Manual position** replaces the pattern. Select **Start pattern** again to resume. **Stop motion** cancels your commands.
 4. Switching hosts, hiding the tab or pressing **Escape** cancels your remote commands. Confirm the machine’s actual state with the host.
 
-**Stop sharing** ends shared control, camera, chat and temporary access. Game modes may remain active. For a full stop, the owner uses [STOP](Stopping-and-troubleshooting.md).
+**Stop sharing** ends shared control, chat and temporary access. Game modes may remain active. For a full stop, the owner uses [STOP](Stopping-and-troubleshooting.md).
 
 [Back to contents](Home.md)

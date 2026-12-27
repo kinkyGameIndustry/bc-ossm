@@ -6,13 +6,22 @@ BC OSSM mirrors supported interactions between your Bondage Club character and o
 
 ## Installation
 
-Choose one of these two ways. Both load the same add-on and always use the current version after a reload.
+Choose one of these ways. They all load the same add-on and always use the current version after a reload.
 
 ### Violentmonkey
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/) in your browser.
 2. Open [**BCOSSM.user.js**](https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js) and confirm the installation.
 3. Reload Bondage Club R135.
+
+### Tampermonkey
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/) in your browser.
+2. In Chrome, Edge, Brave or Opera, open the extension's **Details** page and turn on **Allow User Scripts**. If that option is missing, turn on **Developer mode** on the extensions page.
+3. Open [**BCOSSM.user.js**](https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js) and select **Install**.
+4. Reload Bondage Club R135.
+
+Use only one userscript manager for BC OSSM. See the [installation guide](wiki/Installation-and-connection.md) if the **OSSM** button does not appear.
 
 ### FUSAM Addon Manager
 

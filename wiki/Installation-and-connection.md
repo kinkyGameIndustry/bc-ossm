@@ -4,19 +4,46 @@ To connect your own machine, you need an OSSM Next Gen with WebSocket v2 firmwar
 
 ## Install the add-on
 
+Choose Violentmonkey, Tampermonkey or FUSAM. You only need one.
+
+### Violentmonkey
+
 1. Install [Violentmonkey](https://violentmonkey.github.io/).
 2. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js) and confirm installation.
 3. Reload [Bondage Club R135](https://bondage-europe.com/R135/BondageClub/). The script also works with www and loads the published version on each reload.
 4. Open **OSSM** in the bottom right corner or go to **Preferences → Extensions → BC OSSM**.
 
-If you use **FUSAM Addon Manager**, select **BC OSSM · Next Gen → Browser → stable** once the catalog entry is available. Reload the game. You only need one installation method.
+### Tampermonkey
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/).
+2. **Chrome, Edge, Brave or Opera only:** allow userscripts. Open `chrome://extensions` (`edge://extensions` in Edge), select **Details** for Tampermonkey and turn on **Allow User Scripts**. If that option is missing, turn on **Developer mode** on the extensions page.
+3. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js) and select **Install**.
+4. Reload [Bondage Club R135](https://bondage-europe.com/R135/BondageClub/) and open **OSSM** in the bottom right corner.
+
+If you also have Violentmonkey in this browser, turn the script off there.
+
+### FUSAM Addon Manager
+
+Select **BC OSSM · Next Gen → Browser → stable** once the catalog entry is available. Reload the game.
+
+### Updates
+
+Reload the game to get the current version. After a release, the browser can keep the previous version for about ten minutes.
+
+### The OSSM button does not appear
+
+- Check that the address starts with `https://www.bondage-europe.com/R135/BondageClub/` or the same address without `www`. The add-on does not load in other game versions.
+- Check in Violentmonkey or Tampermonkey that **BC OSSM · Next Gen** is turned on.
+- With Tampermonkey, check step 2 again and reload the game.
+
+Settings are stored per browser and per address. After switching browsers, or between the address with and without `www`, enter your connection details again.
 
 ## Connect your machine
 
 1. Join the same Wi-Fi network as your Next Gen. Open **Connection settings**.
 2. Paste the complete M5 viewer link into **Key**, or enter **Host or IP**, **Key** and the six-digit device **Code** separately.
 3. Decide whether to select **Remember on this device**. The browser stores these details unencrypted. Other add-ons on the same site can read them. Select **Forget** to delete saved details.
-4. Select **Save**, then **Connect**. Allow local network access if prompted. Your browser must permit a local WebSocket connection from the HTTPS page.
+4. Select **Save**, then **Connect**. Allow local network access if prompted. Your browser must permit a local WebSocket connection from the HTTPS page. **Firefox** blocks this by default, with any userscript manager: set `network.websocket.allowInsecureFromHTTPS` to `true` in `about:config`. This applies to every website and makes Firefox less strict, so Chrome or Edge is simpler.
 5. Check who has control. If the M5 or another app is in control, select **Take over** when ready.
 6. If calibration is required, clear the entire travel range and select **Calibrate** twice. The machine can move during calibration.
 

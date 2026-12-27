@@ -110,25 +110,25 @@ function previewer(el){
     place(0);
   }};
 }
-/** A dildo to drag between out (left) and deep (right). Has value 0-100 and calls oninput while it moves. */
+/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves. */
 function stick(el){
   el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
-  el.innerHTML=`<svg viewBox="0 0 320 64" aria-hidden="true">
-<text x="10" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui">◀ OUT</text>
-<text x="310" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui" text-anchor="end">DEEP ▶</text>
-<rect x="20" y="38" width="280" height="4" rx="2" fill="#34415a"/><rect class="fill" x="20" y="38" height="4" rx="2" fill="#80e7cf"/>
-<g class="toy"><rect x="-84" y="28" width="12" height="24" rx="4" fill="#6b32d6"/><rect x="-74" y="33" width="64" height="14" rx="7" fill="#b18cff"/>
-<ellipse cx="-8" cy="40" rx="12" ry="9" fill="#c9a8ff"/><path d="M-60 36c8 3 16 3 24 0M-44 44c8 3 16 3 24 0" stroke="#8f5cf0" stroke-width="2" fill="none"/></g>
-<text class="pct" x="160" y="62" fill="#e8eefb" font-size="10" font-family="system-ui" text-anchor="middle"></text></svg>`;
+  const LEFT=122,LENGTH=172,x=v=>LEFT+LENGTH*v/100;
+  el.innerHTML=`<svg viewBox="0 0 320 108" aria-hidden="true" font-family="system-ui">
+<path d="M122 34H288a18 18 0 0 1 18 18v4a18 18 0 0 1-18 18H122z" fill="#0d1422"/><path d="M122 34H288a18 18 0 0 1 18 18v4a18 18 0 0 1-18 18H122" fill="none" stroke="#5a6b8c" stroke-width="2"/>
+<g class="toy"><rect x="-400" y="50" width="296" height="8" fill="#8fa0bf"/><rect x="-106" y="36" width="12" height="36" rx="5" fill="#6b32d6"/><rect x="-96" y="42" width="82" height="24" fill="#8f5cf0"/><rect x="-94" y="45" width="78" height="6" rx="3" fill="#b18cff"/><path d="M-20 40h8q12 3 12 14t-12 14h-8q5-14 0-28z" fill="#d9c2ff"/></g>
+${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width="1.500"/>`).join('')}
+<text x="${x(50)}" y="99" fill="#b4c3d9" font-size="12" text-anchor="middle">50%</text>
+<text x="${x(0)}" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="middle">0% Out</text><text x="308" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="end">Deep 100%</text>
+<path class="mark" d="M0 24V80" stroke="#80e7cf" stroke-width="3" stroke-linecap="round"/>
+<g class="tag"><rect x="-26" y="2" width="52" height="24" rx="12" fill="#80e7cf"/><text class="pct" y="19.500" fill="#10131c" font-size="15" font-weight="700" text-anchor="middle"></text></g></svg>`;
   let current=0;
   const draw=()=>{
-    const x=20+280*current/100;
-    el.querySelector('.toy').setAttribute('transform',`translate(${Math.max(x,96)} 0)`);
-    el.querySelector('.fill').setAttribute('width',x-20);
-    el.querySelector('.pct').textContent=current+'% deep';el.setAttribute('aria-valuenow',current);
+    for(const part of ['.toy','.mark','.tag'])el.querySelector(part).setAttribute('transform',`translate(${x(current)} 0)`);
+    el.querySelector('.pct').textContent=current+'%';el.setAttribute('aria-valuenow',current);el.setAttribute('aria-valuetext',current+'% deep');
   };
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
-  const at=e=>{const r=el.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-20)/280*100;el.oninput?.();};
+  const at=e=>{const r=el.firstElementChild.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-LEFT)/LENGTH*100;el.oninput?.();};
   el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
   el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};

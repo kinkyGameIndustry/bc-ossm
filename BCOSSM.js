@@ -4,7 +4,7 @@ if(!['https://bondage-europe.com','https://www.bondage-europe.com'].includes(loc
 if(typeof GameReadyState==='undefined')return alert('Open Bondage Club R135 first.');
 await GameReadyState.load;
 if(document.getElementById('bcossm'))return;
-const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'0.3.4-beta'});
+const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:'0.3.5-beta'});
 const ICON='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E';
 
 // Byte helpers that work the same in Node and in the browser (no Buffer).
@@ -345,13 +345,49 @@ function activity(me,sender,m,penis){
 const vagina=items=>items.some(i=>i.Asset.Group.Name==='Pussy'&&i.Asset.Name.startsWith('Pussy'));
 /** Whether an in-game fuck machine is used anally: chosen when it was placed, or the only way it fits. */
 const analMachine=(item,items)=>item.Property?.BCOSSM==='anal'||!vagina(items);
+/** The game knows four speeds. The add-on keeps steps in between next to the nearest lower one, for as long as that one is selected. */
+const machineBase=speed=>speed>0?Math.max(1,Math.floor(speed/25)):0;
+function machineSpeed(p){
+  // After a change to a lower speed or Off the game can keep the old, higher Intensity until the next sync: the chosen mode decides
+  const step=['Off','Low','Medium','High','Maximum'].indexOf(p?.Mode),i=p?.Intensity,own=p?.BCOSSMSpeed;
+  if(step>=0)return step&&Number.isInteger(own)&&own>0&&own<=100&&machineBase(own)===step?own:step*25;
+  return Number.isInteger(i)&&i>=0&&i<=3?(i+1)*25:0;
+}
+/** The chosen pattern as name#number. The number only makes choosing the same pattern again visible. */
+const machinePattern=p=>typeof p?.BCOSSMPattern==='string'&&/^[^#]{1,40}#\d$/.test(p.BCOSSMPattern)?p.BCOSSMPattern:'';
+/** The game's special modes, played as changes in speed. Only the mode counts, so it does not matter who chose it or with which add-ons. */
+const SPECIALS={
+  Random:'Another speed at random moments, now and then a short pause.',
+  Escalate:'Starts slowly and rises to your maximum in three minutes.',
+  Tease:'Slow, with short fast bursts at unexpected moments.',
+  Deny:'Builds up, then stops completely for a moment. Again and again.',
+  Edge:'Builds up to your maximum, holds it briefly and drops back to slow.',
+};
+/** One part of a mode: from one speed to another (0-1) in a time. r gives random numbers. */
+function specialPart(mode,n,r){
+  const b=(x,y)=>x+r()*(y-x),flat=(level,ms)=>({from:level,to:level,ms});
+  switch(mode){
+    case 'Random':return flat(!n?b(.1,.4):r()<.12?0:b(.1,1),b(4000,20000));
+    case 'Escalate':return n?flat(1,60000):{from:.1,to:1,ms:180000};
+    case 'Tease':return n%2?flat(b(.7,1),b(3000,7000)):flat(b(.15,.35),b(8000,20000));
+    case 'Deny':return n%2?flat(0,b(6000,12000)):{from:.2,to:b(.8,.95),ms:b(25000,45000)};
+    case 'Edge':return [{from:.15,to:1,ms:b(40000,70000)},flat(1,b(5000,10000)),flat(.15,b(10000,20000))][n%3];
+  }
+}
+/** The state of a mode at a time. Speeding up takes a moment, slowing down does not. */
+function specialStep(old,mode,time,r=Math.random){
+  const s=old?.mode===mode?old:{mode,n:0,at:time,seen:time,level:0,part:specialPart(mode,0,r)};
+  if(time-s.at>=s.part.ms){s.n++;s.at=time;s.part=specialPart(mode,s.n,r);}
+  const {from,to,ms}=s.part,goal=from+(to-from)*(time-s.at)/ms;
+  s.level=Math.min(goal,s.level+Math.max(0,time-s.seen)/2000);s.seen=time;
+  return s;
+}
 function equipment(items){
-  const result={machine:0,zone:'vaginal',anal:[],vaginal:[]};
+  const result={machine:0,special:'',pattern:'',zone:'vaginal',anal:[],vaginal:[]};
   for(const item of items){
     const {Asset:a,Property:p}=item;
     if(a.Name==='FuckMachine'&&a.Group.Name==='ItemDevices'){
-      const i=p?.Intensity;
-      if(Number.isInteger(i)&&i>=0&&i<=3)result.machine=(i+1)/4;
+      result.machine=machineSpeed(p)/100;result.pattern=machinePattern(p);result.special=Object.hasOwn(SPECIALS,p?.Mode??'')?p.Mode:'';
       if(analMachine(item,items))result.zone='anal';
       continue;
     }
@@ -440,25 +476,25 @@ function previewer(el){
     place(0);
   }};
 }
-/** A dildo to drag between out (left) and deep (right). Has value 0-100 and calls oninput while it moves. */
+/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves. */
 function stick(el){
   el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
-  el.innerHTML=`<svg viewBox="0 0 320 64" aria-hidden="true">
-<text x="10" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui">◀ OUT</text>
-<text x="310" y="14" fill="#b4c3d9" font-size="11" font-family="system-ui" text-anchor="end">DEEP ▶</text>
-<rect x="20" y="38" width="280" height="4" rx="2" fill="#34415a"/><rect class="fill" x="20" y="38" height="4" rx="2" fill="#80e7cf"/>
-<g class="toy"><rect x="-84" y="28" width="12" height="24" rx="4" fill="#6b32d6"/><rect x="-74" y="33" width="64" height="14" rx="7" fill="#b18cff"/>
-<ellipse cx="-8" cy="40" rx="12" ry="9" fill="#c9a8ff"/><path d="M-60 36c8 3 16 3 24 0M-44 44c8 3 16 3 24 0" stroke="#8f5cf0" stroke-width="2" fill="none"/></g>
-<text class="pct" x="160" y="62" fill="#e8eefb" font-size="10" font-family="system-ui" text-anchor="middle"></text></svg>`;
+  const LEFT=122,LENGTH=172,x=v=>LEFT+LENGTH*v/100;
+  el.innerHTML=`<svg viewBox="0 0 320 108" aria-hidden="true" font-family="system-ui">
+<path d="M122 34H288a18 18 0 0 1 18 18v4a18 18 0 0 1-18 18H122z" fill="#0d1422"/><path d="M122 34H288a18 18 0 0 1 18 18v4a18 18 0 0 1-18 18H122" fill="none" stroke="#5a6b8c" stroke-width="2"/>
+<g class="toy"><rect x="-400" y="50" width="296" height="8" fill="#8fa0bf"/><rect x="-106" y="36" width="12" height="36" rx="5" fill="#6b32d6"/><rect x="-96" y="42" width="82" height="24" fill="#8f5cf0"/><rect x="-94" y="45" width="78" height="6" rx="3" fill="#b18cff"/><path d="M-20 40h8q12 3 12 14t-12 14h-8q5-14 0-28z" fill="#d9c2ff"/></g>
+${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width="1.500"/>`).join('')}
+<text x="${x(50)}" y="99" fill="#b4c3d9" font-size="12" text-anchor="middle">50%</text>
+<text x="${x(0)}" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="middle">0% Out</text><text x="308" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="end">Deep 100%</text>
+<path class="mark" d="M0 24V80" stroke="#80e7cf" stroke-width="3" stroke-linecap="round"/>
+<g class="tag"><rect x="-26" y="2" width="52" height="24" rx="12" fill="#80e7cf"/><text class="pct" y="19.500" fill="#10131c" font-size="15" font-weight="700" text-anchor="middle"></text></g></svg>`;
   let current=0;
   const draw=()=>{
-    const x=20+280*current/100;
-    el.querySelector('.toy').setAttribute('transform',`translate(${Math.max(x,96)} 0)`);
-    el.querySelector('.fill').setAttribute('width',x-20);
-    el.querySelector('.pct').textContent=current+'% deep';el.setAttribute('aria-valuenow',current);
+    for(const part of ['.toy','.mark','.tag'])el.querySelector(part).setAttribute('transform',`translate(${x(current)} 0)`);
+    el.querySelector('.pct').textContent=current+'%';el.setAttribute('aria-valuenow',current);el.setAttribute('aria-valuetext',current+'% deep');
   };
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
-  const at=e=>{const r=el.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-20)/280*100;el.oninput?.();};
+  const at=e=>{const r=el.firstElementChild.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-LEFT)/LENGTH*100;el.oninput?.();};
   el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
   el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
@@ -859,9 +895,9 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <label>Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
 <label>Stay active for<select id="minutes"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
 <div class="row"><button id="ownPlay" class="primary">Start pattern</button><button id="ownStop">Stop motion</button></div>
-<div class="spot"><b>Manual position</b><div id="ownSpot" class="stick"></div><small>Moves at your maximum speed and replaces the pattern.</small></div>
+<div class="spot"><b>Manual position</b><div id="ownSpot" class="stick"></div><small>Drag the tip. 0% and 100% are the ends of your own stroke. Moves at your maximum speed and replaces the pattern.</small></div>
 <button id="try">Test movement for 1 second</button>
-<details id="profiles"><summary>Saved profiles</summary><select id="profile" aria-label="Profile"></select>
+<details id="profiles" hidden><summary>Saved profiles</summary><select id="profile" aria-label="Profile"></select>
 <div class="row"><button id="loadProfile">Load</button><button id="deleteProfile">Delete</button></div>
 <div class="row"><input id="profileName" maxlength="30" placeholder="Name" aria-label="Profile name"><button id="saveProfile">Save current</button></div>
 <small>Pattern, sensation, limits, duration and modes, saved in this browser. Loading never activates the machine.</small></details>
@@ -895,13 +931,15 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 <label>Allow patterns and speed<input id="control" type="checkbox" checked></label>
 <label>Allow manual position<input id="inviteManual" type="checkbox" checked></label>
 <div class="row"><button id="invite">Invite</button><button id="revoke" disabled>Revoke</button></div>
-<div id="verify" hidden><p>Ask the player to whisper the code back. Verify their member number.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"><button id="allow">Allow access</button></div></div>
+<div id="verify" hidden><p>The code appears here when the invited player whispers it. Verify their member number, then allow access.</p><div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"><button id="allow">Allow access</button></div></div>
 <video id="preview" autoplay muted playsinline hidden></video></div>
 <p id="share"></p></details></div></main>
 <label>Show OSSM overlay in the game<input id="overlay" type="checkbox"></label>
 <label>Compact controls under the overlay<input id="compactOn" type="checkbox"></label>
 <label>Separate overlay for every machine here<input id="multi" type="checkbox"></label>
-<label>Let this room see that I use BC OSSM<input id="presence" type="checkbox"></label>
+<label>Show my BC OSSM icon to others in the room<input id="presence" type="checkbox"></label>
+<label>Show saved profiles in this panel<input id="showProfiles" type="checkbox"></label>
+<label>Show Random, Escalate, Tease, Deny and Edge in the fuck machine menu<input id="showSpecials" type="checkbox" checked></label>
 <details id="nearby" hidden><summary></summary><div id="nearbyRows" class="list"></div></details>
 <form hidden><p id="log"></p><div class="row"><input maxlength="250" placeholder="Message"><button>Send</button></div></form>
 </section>
@@ -1061,7 +1099,7 @@ $('#surprise').onclick=()=>{
 const chosenPattern=()=>Number.isInteger(Number($('#pattern').value))&&$('#pattern').value!==''?Number($('#pattern').value):undefined;
 // Remote pulses are independent of game actions, including when both use the same mode.
 const remotePulses=new Map();
-let manualOwner=null,manualUntil=0,activation=0,activatedAt=0;
+let special=null,manualOwner=null,manualUntil=0,activation=0,activatedAt=0;
 function resetRemote(){
   ownPlaying=false;manualOwner=null;manualUntil=0;remotePulses.clear();nextMove.clear();
 }
@@ -1071,7 +1109,7 @@ function remotePulse(id,kind,factor,ms){
 }
 function strengthAt(time){
   if(armed<=time||time<manualUntil)return 0;
-  let strength=modes.has('machine')?game.items.machine:0;
+  let strength=!modes.has('machine')?0:game.items.special?special?.level??0:game.items.machine;
   for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
   for(const p of remotePulses.values())if(p.end>time)strength=Math.max(strength,p.factor);
   return strength;
@@ -1156,7 +1194,7 @@ function connect(take){
       machineMotion({position:m.motion,depth:m.depth,stroke:m.stroke});
       return overlay.real(m.motion,m.depth-m.stroke,m.depth,ownLabel());
     }
-    if(m.patterns){patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,m.pattern);canManual=m.manual;return;}
+    if(m.patterns){machineChoice='';patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,m.pattern);canManual=m.manual;return;}
     if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
     report=m.report;machineState=m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
   },disconnect);
@@ -1369,6 +1407,13 @@ $('#ownSpot').oninput=()=>{
   const started=activation,go=()=>{if(!armed||activation!==started)return;ownSent=now();manualMove(value('ownSpot')/100,100,game.me);};
   if(now()-ownSent>=60)go();else ownLater=setTimeout(go,60-(now()-ownSent));
 };
+// Optional parts of the panel and the in-game menu. Hiding saved profiles keeps them.
+for(const [id,change] of [['showProfiles',on=>{$('#profiles').hidden=!on;}],['showSpecials',()=>{}]]){
+  const box=$('#'+id),name='bcossm.v5.'+id;
+  try{const saved=localStorage.getItem(name);if(saved)box.checked=saved==='on';}catch{}
+  change(box.checked);
+  box.onchange=()=>{change(box.checked);try{localStorage.setItem(name,box.checked?'on':'off');}catch{}};
+}
 // Saved profiles never start anything: loading always pauses first
 const PROFILES='bcossm.v5.profiles',PROFILE_RANGES=['depth','length','speed','duration','sensation'];
 let profiles=(()=>{try{const l=JSON.parse(localStorage.getItem(PROFILES));return Array.isArray(l)?l.filter(p=>p&&typeof p.name==='string').slice(0,20):[];}catch{return [];}})();
@@ -1507,6 +1552,15 @@ function checkAccess(){
   }
   for(const id of viewers.keys())if(!allowed(id))closeViewer(id);
 }
+/** A pattern chosen on the in-game fuck machine counts once, and only when that machine may drive the OSSM. */
+let machineChoice='';
+function followMachinePattern(){
+  const wish=game.items?.pattern??'';
+  if(wish===machineChoice||wish&&!(socket&&patternList.length&&modes.has('machine')))return;
+  machineChoice=wish;
+  const p=patternList.find(p=>p.name===wish.slice(0,-2));
+  if(p&&p.idx!==chosenPattern()){choosePattern(p.idx);seen('In-game fuck machine · pattern '+p.name);}
+}
 function tick(){
   const time=now(),here=room();
   if(here!==scope||time-lastTick>1500||document.hidden){
@@ -1536,6 +1590,11 @@ function tick(){
     previous=current;
   }
   if(ownPlaying){if(armed&&manualOwner===null)remotePulse(game.me,'play',1,600);else ownPlaying=false;}
+  followMachinePattern();
+  // Starts again after a pause, so Escalate never returns at full speed
+  const mode=armed&&modes.has('machine')?game.items?.special:'';
+  if(mode&&special?.mode!==mode)seen('In-game fuck machine · '+mode+': '+SPECIALS[mode]);
+  special=mode?specialStep(special,mode,time):null;
   const strength=strengthAt(time);
   requested=Math.round(strength*value('speed'));
   transmit({type:'tick',speed:requested,pattern:chosenPattern(),sensation:value('sensation')});
@@ -1610,7 +1669,7 @@ function receive(s,raw){
     s.code=m.code;
     // A player invited in the game is known by member number: no code to whisper back
     if(!s.external){$('#code').value=m.code;$('#allow').onclick();return;}
-    $('#verify').hidden=false;return;
+    $('#verify').hidden=false;showGuestCode(s);return;
   }
   if(s.guest)return viewerMessage(s,m);
   if(!s.live)return;
@@ -2261,9 +2320,11 @@ const PRESENCE='bcossm.v5.presence';
 let presenceSent='',presenceAt=0;
 try{$('#presence').checked=localStorage.getItem(PRESENCE)==='on';}catch{}
 $('#presence').onchange=()=>{try{localStorage.setItem(PRESENCE,$('#presence').checked?'on':'off');}catch{}};
+const acceptsRequests=()=>sharing&&!!socket&&$('#requests').checked&&$('#access').value!=='room';
+const visibleHere=()=>$('#presence').checked||acceptsRequests();
 function presenceTick(time){
   if(!room()||time-presenceAt<1500)return;
-  const open=sharing&&!!socket&&$('#requests').checked&&$('#access').value!=='room',on=$('#presence').checked||open;
+  const open=acceptsRequests(),on=visibleHere();
   // Also again when someone enters, so they can see it too
   const people=game.people.map(c=>c.MemberNumber).filter(id=>id!==game.me).sort().join(),key=on?JSON.stringify([scope,open,people]):'';
   if(key===presenceSent)return;
@@ -2445,6 +2506,18 @@ async function guestAnswer(s,text){
   }catch{s.parts.clear();share('Invalid reply. Ask the guest to resend all parts.');}
   finally{s.busy=false;}
 }
+/** The six digits an invited guest whispers. They are only filled in: the host still allows access. */
+function guestCode(s,text){
+  if(!validSession(s)||s.guest||s.live||s.pending)return;
+  const found=text.match(/(?<!\d)\d{3}[ -]?\d{3}(?!\d)/);
+  if(found)s.whispered=found[0].replace(/\D/g,'');
+  showGuestCode(s);
+}
+function showGuestCode(s){
+  if(!s.whispered||!s.code)return;
+  $('#code').value=s.whispered;s.whispered='';
+  share('Code from #'+s.id+' filled in. Select Allow access to let this player in.');
+}
 $('#copyTicket').onclick=async()=>{
   $('#ticket').select();
   try{await navigator.clipboard.writeText($('#ticket').value);share('Invitation copied. Share privately.');}
@@ -2518,6 +2591,7 @@ window.addEventListener('blur',releaseHold);
     if(data.Type==='Whisper'&&session?.external&&session.id===sender.MemberNumber&&data.Content?.startsWith('BCA1.')){
       guestAnswer(session,data.Content).catch(()=>{});return false;
     }
+    if(data.Type==='Whisper'&&typeof data.Content==='string'&&session?.external&&session.id===sender.MemberNumber)guestCode(session,data.Content);
     if(data.Type!=='Hidden'||data.Content!=='BCOSSM2'||!inside())return false;
     const packet=data.Dictionary?.[0]?.Text;
     if(sender.MemberNumber!==Player.MemberNumber&&typeof packet==='string'&&packet.length<=12000)
@@ -2585,8 +2659,13 @@ mod.hookFunction('InventoryDisallow',0,(args,next)=>{
 mod.hookFunction('CharacterAppearanceGenderAllowed',0,(args,next)=>args[0]?.Name==='FuckMachine'&&args[0].Group?.Name==='ItemDevices'||next(args));
 // The game only sends properties it knows. Others without the add-on ignore this one.
 mod.hookFunction('ItemPropertiesCompress',0,(args,next)=>{
-  const sent=next(args),item=args[0];
-  return item?.Asset?.Name==='FuckMachine'&&item.Property?.BCOSSM==='anal'?{...sent,BCOSSM:'anal'}:sent;
+  const sent=next(args),item=args[0],p=item?.Property;
+  if(item?.Asset?.Name!=='FuckMachine'||!p)return sent;
+  const extra={};
+  if(p.BCOSSM==='anal')extra.BCOSSM='anal';
+  if(machineSpeed(p)&&machineSpeed(p)===p.BCOSSMSpeed)extra.BCOSSMSpeed=p.BCOSSMSpeed;
+  if(machinePattern(p))extra.BCOSSMPattern=p.BCOSSMPattern;
+  return Object.keys(extra).length?{...sent,...extra}:sent;
 });
 // This layer draws a vulva over the body.
 mod.hookFunction(FUCK_MACHINE,0,(args,next)=>{
@@ -2692,26 +2771,114 @@ function setMachineZone(C,item,anal){
   if(!anal&&!vagina(C.Appearance))return;
   item.Property={...item.Property,BCOSSM:anal?'anal':undefined};
   if(!anal)delete item.Property.BCOSSM;
+  syncMachine(C);
+}
+function syncMachine(C){
   CharacterRefresh(C,false);
   if(CurrentScreen==='ChatRoom'&&ServerSocket?.connected)ChatRoomCharacterItemUpdate(C,'ItemDevices');
 }
 // A left and right selector in the item menu, like the game's own selectors.
 const machineItem=()=>DialogFocusItem?.Asset?.Name==='FuckMachine'&&!ExtendedItemSubscreen&&!ExtendedItemPermissionMode?DialogFocusItem:null;
+// Two tabs: speed with position, and the patterns of the OSSM. The game itself still checks permissions, locks and limits.
+const STEPS=[[0,'Off'],[13,'Very low'],[25,'Low'],[38,'Low +'],[50,'Medium'],[63,'Medium +'],[75,'High'],[88,'High +'],[100,'Maximum']];
+const TABS=[['speed','Speed & position',[1135,412,360,54]],['patterns','Patterns',[1515,412,345,54]]];
+const PER_PAGE=18,cell=(i,step=65)=>[1135+i%3*250,490+Math.floor(i/3)*step,225,50];
+let machineTab='speed',patternPage=0;
+const machineData=()=>VibratorModeDataLookup.ItemDevicesFuckMachine;
+const machineOption=item=>machineData().options[item.Property?.TypeRecord?.[machineData().name]??0]??machineData().options[0];
+/** Hides some of the game's own buttons while it draws or handles a click. */
+function hiding(test,run){
+  const list=machineData().drawData.elementData,old=list.map(e=>e.hidden);
+  list.forEach((e,i)=>{if(test(i))e.hidden=true;});
+  try{return run();}finally{list.forEach((e,i)=>{e.hidden=old[i];});}
+}
+// A special mode that is already on stays visible, so it is clear why the machine moves
+const hiddenButton=i=>machineTab==='patterns'||!machineData().options[i].Advanced||!$('#showSpecials').checked&&!machineOption(DialogFocusItem).Advanced;
+function mayChange(C,item,option){
+  if(!C.IsPlayer()&&ServerChatRoomGetAllowItem(Player,C)===false)return false;
+  const why=ExtendedItemRequirementCheckMessage(machineData(),C,item,option,machineOption(item),true);
+  if(why)DialogExtendedMessage=why;
+  return !why;
+}
+function setMachineSpeed(C,item,speed,label){
+  const option=machineData().options[machineBase(speed)],old={BCOSSMSpeed:item.Property?.BCOSSMSpeed,Intensity:item.Property?.Intensity};
+  if(!mayChange(C,item,option))return;
+  // First the exact speed, so the game sends both in one update. The game keeps the highest Intensity it finds.
+  item.Property={...item.Property,BCOSSMSpeed:speed,Intensity:-1};
+  if(machineOption(item)!==option){
+    TypedItemHandleOptionClick(machineData(),C,option);
+    if(machineOption(item)!==option){Object.assign(item.Property,old);return;}
+  }else{
+    item.Property.Intensity=option.Property.Intensity;
+    if(old.BCOSSMSpeed!==speed)syncMachine(C);
+  }
+  DialogExtendedMessage='Speed: '+label+(speed?' ('+speed+'%)':'');
+}
+/** The patterns of the real OSSM when they are known, otherwise those of the standard firmware. */
+function machinePatterns(C,item){
+  const mine=C.IsPlayer(),share=mine?null:shares.get(C.MemberNumber);
+  const list=mine?(socket?patternList:[]):(share?.patterns??[]).filter(p=>typeof p?.name==='string'),real=list.length>0;
+  const current=real?list.find(p=>p.idx===(mine?chosenPattern():share.pattern))?.name:undefined;
+  return {real,names:real?list.map(p=>p.name).filter(n=>/^[^#]{1,40}$/.test(n)):Object.keys(SENSATION),texts:real?list:[],current:current??machinePattern(item.Property).slice(0,-2)};
+}
+function setMachinePattern(C,item,name){
+  if(!mayChange(C,item,machineOption(item)))return;
+  const n=Number(machinePattern(item.Property).slice(-1)||0);
+  item.Property={...item.Property,BCOSSMPattern:name+'#'+(n+1)%10};
+  syncMachine(C);DialogExtendedMessage='Pattern: '+name;
+}
+const chosenColor=on=>on?'#888888':'White';
 mod.hookFunction('InventoryItemDevicesFuckMachineDraw',0,(args,next)=>{
-  const result=next(args),item=machineItem(),C=CharacterGetCurrent?.();
-  if(item&&C){
+  const item=machineItem(),C=CharacterGetCurrent?.();
+  if(!item||!C)return next(args);
+  const result=hiding(hiddenButton,()=>next(args));
+  for(const [id,label,at] of TABS)DrawButton(...at,label,machineTab===id?'#b18cff':'White',null,null,machineTab===id);
+  if(machineTab==='speed'){
+    const option=machineOption(item),speed=option.Advanced?-1:machineSpeed(item.Property);
+    STEPS.forEach(([v,label],i)=>DrawButton(...cell(i),label,chosenColor(v===speed),null,null,v===speed));
+    if(option.Advanced)DrawTextFit(SPECIALS[option.Name]??'',1500,700,720,'White','Gray');
     DrawText('Position:',1255,SELECTOR[1]+SELECTOR[3]/2,'White','Gray');
     DrawBackNextButton(...SELECTOR,analMachine(item,C.Appearance)?'Anal':'Vaginal','White','',()=>'Vaginal',()=>'Anal',!vagina(C.Appearance));
+    return result;
   }
+  const {names,real,texts,current}=machinePatterns(C,item),pages=Math.ceil(names.length/PER_PAGE);
+  patternPage%=pages;
+  names.slice(patternPage*PER_PAGE,(patternPage+1)*PER_PAGE).forEach((name,i)=>DrawButton(...cell(i,60),name,chosenColor(name===current),null,null,name===current));
+  const hint=C.IsPlayer()&&!modes.has('machine')?'Turn on Fuck machine in the BC OSSM panel to use this on your real OSSM.':
+    !real?'Standard OSSM patterns. Used once the real OSSM is connected.':'Plays on the real OSSM while this machine is switched on.';
+  const text=current?sensationText('',texts.find(p=>p.name===current)?.text):'';
+  if(text)DrawTextFit(text,1500,868,720,'White','Gray');
+  DrawTextFit(hint,1500,text?905:880,720,'White','Gray');
+  if(pages>1)DrawButton(...PAGER,'More patterns ('+(patternPage+1)+'/'+pages+')','White');
   return result;
 });
+const PAGER=[1385,930,225,50];
 mod.hookFunction('InventoryItemDevicesFuckMachineClick',0,(args,next)=>{
   const item=machineItem(),C=CharacterGetCurrent?.();
-  if(item&&C&&MouseIn(...SELECTOR)){
-    if(vagina(C.Appearance)&&(C.IsPlayer()||ServerChatRoomGetAllowItem?.(Player,C)!==false))setMachineZone(C,item,!analMachine(item,C.Appearance));
-    return;
+  if(!item||!C)return next(args);
+  const tab=TABS.find(t=>MouseIn(...t[2]));
+  if(tab){machineTab=tab[0];return;}
+  if(machineTab==='speed'){
+    if(MouseIn(...SELECTOR)){
+      if(vagina(C.Appearance)&&(C.IsPlayer()||ServerChatRoomGetAllowItem?.(Player,C)!==false))setMachineZone(C,item,!analMachine(item,C.Appearance));
+      return;
+    }
+    const step=STEPS.find((_,i)=>MouseIn(...cell(i)));
+    if(step)return setMachineSpeed(C,item,...step);
+  }else{
+    const {names}=machinePatterns(C,item);
+    if(names.length>PER_PAGE&&MouseIn(...PAGER)){patternPage=(patternPage+1)%Math.ceil(names.length/PER_PAGE);return;}
+    const name=names.slice(patternPage*PER_PAGE,(patternPage+1)*PER_PAGE).find((_,i)=>MouseIn(...cell(i,60)));
+    if(name)return setMachinePattern(C,item,name);
   }
-  return next(args);
+  return hiding(hiddenButton,()=>next(args));
+});
+// An icon above characters with the add-on: always your own, faded while only you can see it, and players who chose to show theirs.
+mod.hookFunction('ChatRoomDrawCharacterStatusIcons',0,(args,next)=>{
+  const result=next(args),[C,x,y,zoom]=args,mine=C.IsPlayer();
+  if(mine||nearby.has(C.MemberNumber)&&eligible(C.MemberNumber))
+    DrawImageEx(ICON,MainCanvas,x+190*zoom,y,{Width:40*zoom,Height:40*zoom,Alpha:mine&&!visibleHere()?.4:1});
+  return result;
 });
 
 })();

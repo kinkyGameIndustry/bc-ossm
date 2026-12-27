@@ -4,12 +4,12 @@ To connect your own machine, you need an OSSM Next Gen with WebSocket v2 firmwar
 
 ## Install the add-on
 
-Choose Violentmonkey, Tampermonkey or FUSAM. You only need one.
+Disable other copies of BC OSSM, including FUSAM, before enabling this beta. Choose Violentmonkey or Tampermonkey.
 
 ### Violentmonkey
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/).
-2. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js) and confirm installation.
+2. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.8-beta/BCOSSM.user.js) and confirm installation.
 3. Reload [Bondage Club R135](https://bondage-europe.com/R135/BondageClub/). The script also works with www and loads the published version on each reload.
 4. Open **OSSM** in the bottom right corner or go to **Preferences → Extensions → BC OSSM**.
 
@@ -17,18 +17,14 @@ Choose Violentmonkey, Tampermonkey or FUSAM. You only need one.
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/).
 2. **Chrome, Edge, Brave or Opera only:** allow userscripts. Open `chrome://extensions` (`edge://extensions` in Edge), select **Details** for Tampermonkey and turn on **Allow User Scripts**. If that option is missing, turn on **Developer mode** on the extensions page.
-3. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/BCOSSM.user.js) and select **Install**.
+3. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.8-beta/BCOSSM.user.js) and select **Install**.
 4. Reload [Bondage Club R135](https://bondage-europe.com/R135/BondageClub/) and open **OSSM** in the bottom right corner.
 
 If you also have Violentmonkey in this browser, turn the script off there.
 
-### FUSAM Addon Manager
+### Rollback
 
-Select **BC OSSM · Next Gen → Browser → stable** once the catalog entry is available. Reload the game.
-
-### Updates
-
-Reload the game to get the current version. After a release, the browser can keep the previous version for about ten minutes.
+[Follow the rollback steps](../README.md) to return to the previous version.
 
 ### The OSSM button does not appear
 

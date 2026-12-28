@@ -520,6 +520,12 @@ function previewer(el){
 }
 // A manual position is kept while it is held and this long after letting go; then whatever was playing goes on
 const HOLD_MS=3000,HOLD_BEAT=700;
+/** What a manual position does right now. left: milliseconds until it ends; pattern: something was playing and goes on. */
+function holdText(el,left,pattern){
+  if(el.held)return '✋ Holding at '+el.value+'%'+(pattern?' · the pattern waits':' · the machine stays here');
+  if(left>0)return pattern?'Let go · the pattern goes on in '+Math.ceil(left/1000)+' s':'Let go at '+el.value+'% · the machine stays here';
+  return 'Drag the tip and hold it: the machine follows';
+}
 /** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves,
     regularly while it is held still, and once more when it is let go. */
 function stick(el){
@@ -541,6 +547,7 @@ ${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
   const at=e=>{const r=el.firstElementChild.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-LEFT)/LENGTH*100;el.oninput?.();};
   let beat=0;
+  Object.defineProperty(el,'held',{get:()=>!!beat});
   /** Lets go without telling anyone, for example when the permission ends. */
   el.release=()=>{el.onpointermove=null;clearInterval(beat);beat=0;};
   el.onpointerdown=e=>{el.release();el.setPointerCapture(e.pointerId);el.onpointermove=at;beat=setInterval(()=>el.oninput?.(),HOLD_BEAT);at(e);};
@@ -727,7 +734,7 @@ function connectMachine({url,key,code},take,tell,onClose){
           send({type:'set',speed:0});send({type:'play',pattern:none});return;
         }
         if(m.type==='arm'){
-          if(!armable()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth||![0,1,5,15,30,60,120].includes(m.minutes))
+          if(!armable()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth||!Number.isInteger(m.minutes)||m.minutes<0||m.minutes>480)
             return finish('Check calibration, standstill, depth and stroke.');
           // 0 minutes: until the owner stops it
           limits=m;deadline=m.minutes?now+m.minutes*60000+500:Infinity;return;
@@ -815,7 +822,7 @@ function connectMachine({url,key,code},take,tell,onClose){
           // The same sums as the firmware: the depth and stroke it really uses, within its safety limits
           const depth=Math.min(reported?.depth??(limits?limits.depth/100:1),safety.depth,1);
           const stroke=Math.min(reported?.stroke??(limits?limits.stroke/100:1),safety.stroke,depth);
-          tell({motion:Math.min(1,Math.max(0,(msg.position-rail[0])/(rail[1]-rail[0]))),depth,stroke,manual:!!manual});
+          tell({motion:Math.min(1,Math.max(0,(msg.position-rail[0])/(rail[1]-rail[0]))),depth,stroke,safety,manual:!!manual});
         }
         if(msg.type==='machine'){
           if(Number.isInteger(machine?.seq)&&Number.isInteger(msg.seq)&&msg.seq<=machine.seq)return;
@@ -869,6 +876,7 @@ footer{justify-content:space-between;color:#ddd2ff;font-variant-numeric:tabular-
 button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;background:#28364c;color:#edf4ff;border:1px solid #536781;border-radius:6px;width:24px;height:24px;text-align:center;line-height:22px;font:14px system-ui}
 #more[aria-pressed=true],button:hover{background:#405877}#grip{cursor:grab;touch-action:none}#grip:active{cursor:grabbing}
 [hidden]{display:none!important}
+.edge,.zoneGrip{pointer-events:auto;touch-action:none;cursor:ew-resize}.zoneGrip{cursor:grab}.edge:focus-visible{outline:2px solid #80e7cf}.edge path{stroke:#e9ddff;stroke-width:5;stroke-linecap:round}.edge:hover path,.edge.held path{stroke:#86f5da}#meter .edge{position:absolute;top:-7px;width:14px;height:20px;margin-left:-7px;border-radius:5px;background:#e9ddff}#meter .edge:hover,#meter .edge.held{background:#86f5da}
 </style>
 <header><p id="label"></p><nav><button id="grip" title="Drag to move" aria-label="Move overlay">✥</button><button id="hide" title="Hide overlay" aria-label="Hide overlay">×</button><button id="more" title="Show or hide compact controls" aria-label="Compact controls">▤</button></nav></header>
 <p id="controlledBy" hidden></p><p id="links" hidden></p>
@@ -884,6 +892,8 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
 <rect id="rodBar" y="80" height="22" rx="10" fill="url(#rod)"/>
 <g id="tip"><path d="M-12 28 12 28 0 42Z" fill="#b18cff"/><rect x="-24" y="50" width="26" height="80" rx="7" fill="url(#cap)" stroke="#2c2c38" stroke-width="2"/>
 <path d="M-17 60v60M-11 60v60M-5 60v60" stroke="#30303c" stroke-width="2.5"/><rect x="2" y="70" width="14" height="42" rx="4" fill="#8f5cf0"/></g>
+<rect id="zoneGrip" class="zoneGrip" y="40" height="100" fill="transparent" hidden></rect>
+<g id="edgeDeep" class="edge" hidden><title>Drag to set the depth</title><rect x="-22" y="34" width="44" height="126" fill="transparent"/><path d="M0 44V136M-9 80V100M9 80V100"/></g><g id="edgeOut" class="edge" hidden><title>Drag to set the stroke length</title><rect x="-22" y="34" width="44" height="126" fill="transparent"/><path d="M0 44V136M-9 80V100M9 80V100"/></g>
 <g transform="translate(840 0)"><rect x="-10" y="68" width="30" height="46" rx="6" fill="#3c3c4a"/>
 <rect x="0" y="30" width="125" height="122" rx="22" fill="url(#body)" stroke="#c7a8ff" stroke-width="2"/>
 <rect x="25" y="22" width="80" height="138" rx="18" fill="url(#body)" stroke="#d4bcff" stroke-width="2"/>
@@ -891,7 +901,7 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
 <path d="M50 70v45M60 70v45M70 70v45M80 70v45" stroke="#3a1680" stroke-width="5" stroke-linecap="round"/>
 <circle cx="15" cy="48" r="5" fill="#ddd"/><circle cx="110" cy="48" r="5" fill="#ddd"/><circle cx="15" cy="135" r="5" fill="#ddd"/><circle cx="110" cy="135" r="5" fill="#ddd"/></g>
 </svg>
-<div id="meter" aria-hidden="true" hidden><div id="span"></div><div id="marker"></div></div>
+<div id="meter" aria-hidden="true" hidden><div id="span"></div><div id="marker"></div><div id="barDeep" class="edge" hidden></div><div id="barOut" class="edge" hidden></div></div>
 <footer><strong id="position"></strong><span id="limits"></span></footer>
 <div id="compact" hidden></div>`;
   const $=q=>root.getElementById(q);
@@ -930,6 +940,35 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     $('grip').onlostpointercapture=$('grip').onpointerup=()=>{$('grip').onpointermove=$('grip').onpointerup=null;if(at){chosen=at;box.style.removeProperty('--space');fit();}if(at&&id===null)store(PLACE,JSON.stringify(at));};
   };
   $('hide').onclick=()=>{api.enabled=false;onToggle?.(false);};
+  // Your own machine: drag an edge of the range, or the range as a whole
+  let onLimits=null,range=[0,0];
+  const EDGES={edgeDeep:'hi',barDeep:'hi',edgeOut:'lo',barOut:'lo',zoneGrip:'both'};
+  function setLimits(part,p,[lo,hi]){
+    const from=Math.round(lo*100),to=Math.round(hi*100),at=Math.round(p*100);
+    if(part==='hi'){const depth=Math.min(100,Math.max(from+1,at));onLimits(depth,depth-from);}
+    if(part==='lo'){const low=Math.min(to-1,Math.max(0,at));onLimits(to,to-low);}
+    if(part==='both'){const size=to-from,depth=Math.min(100,Math.max(size,at));onLimits(depth,size);}
+  }
+  for(const [q,part] of Object.entries(EDGES)){
+    const el=$(q);
+    if(part!=='both'){el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-label',part==='hi'?'Depth':'Start of the stroke');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');}
+    const slim=q.startsWith('bar'),pointed=e=>{
+      const r=(slim?$('meter'):root.querySelector('svg')).getBoundingClientRect(),f=(e.clientX-r.left)/r.width;
+      return slim?1-f:(START-f*1000)/LEN;
+    };
+    el.onpointerdown=e=>{
+      if(!onLimits)return;
+      e.preventDefault();el.setPointerCapture(e.pointerId);el.classList.add('held');
+      const start=[...range],grab=pointed(e)-(part==='lo'?start[0]:start[1]);
+      el.onpointermove=m=>setLimits(part,pointed(m)-grab,start);
+      el.onlostpointercapture=el.onpointerup=()=>{el.onpointermove=el.onpointerup=el.onlostpointercapture=null;el.classList.remove('held');};
+    };
+    el.onkeydown=e=>{
+      const step={ArrowLeft:1,ArrowUp:1,ArrowRight:-1,ArrowDown:-1}[e.key];
+      if(!step||!onLimits)return;
+      e.preventDefault();e.stopPropagation();setLimits(part,(part==='lo'?range[0]:range[1])+step/100,range);
+    };
+  }
   let onToggle=null,onMore=null,alive=true,shownItems='';
   $('more').onclick=()=>onMore?.();
   const x=p=>START-LEN*Math.min(1,Math.max(0,p));
@@ -949,8 +988,8 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
   function show(time){
     if(!box.hidden&&time-last<FRAME_MS)return true;
     last=time;
-    let p=null,lo=0,hi=0;
-    if(real&&time-real.at<1500){p=real.position;lo=real.lo;hi=real.hi;who=real.who;}
+    let p=null,lo=0,hi=0,mine=false;
+    if(real&&time-real.at<1500){mine=!!onLimits;p=real.position;lo=real.lo;hi=real.hi;who=real.who;}
     else{const v=follow?.();if(v){p=v.p;lo=v.lo;hi=v.hi;label=v.label||'';who=v.who;}}
     const hidden=!enabled||p===null;
     if(box.hidden!==hidden)box.hidden=hidden;
@@ -959,16 +998,20 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     $('controlledBy').hidden=!who;setText($('controlledBy'),who?.text??'');$('controlledBy').classList.toggle('busy',!!who?.busy);
     $('links').hidden=!who?.links;setText($('links'),who?.links??'');
     // A machine standing still costs nothing to draw
-    const slim=!$('meter').hidden,now=[p,lo,hi,slim].join();
+    const slim=!$('meter').hidden,now=[p,lo,hi,slim,mine].join();
     if(now===drawn)return true;
-    drawn=now;
+    drawn=now;range=[lo,hi];
+    for(const [q,part] of Object.entries(EDGES)){$(q).toggleAttribute('hidden',!mine);if(part!=='both')$(q).setAttribute('aria-valuenow',Math.round((part==='hi'?hi:lo)*100));}
     setText($('position'),'Position '+percent(p));setText($('limits'),'Range '+percent(lo)+' – '+percent(hi));
     if(slim){
       $('marker').style.left=percent(1-p);
+      $('barDeep').style.left=percent(1-hi);$('barOut').style.left=percent(1-lo);
       $('span').style.left=percent(1-hi);$('span').style.width=percent(hi-lo);
     }else{
       $('tip').setAttribute('transform',`translate(${x(p)} 0)`);
       $('rodBar').setAttribute('x',x(p));$('rodBar').setAttribute('width',START+20-x(p));
+      $('edgeDeep').setAttribute('transform',`translate(${x(hi)-26} 0)`);$('edgeOut').setAttribute('transform',`translate(${x(lo)+18} 0)`);
+      $('zoneGrip').setAttribute('x',x(hi)-4);$('zoneGrip').setAttribute('width',Math.max(0,x(lo)-x(hi)));
       // The box fits the whole tip at both ends; the line under it marks the limits exactly
       $('zone').setAttribute('x',x(hi)-26);$('zone').setAttribute('width',Math.max(0,x(lo)-x(hi)+44));
       $('zoneLine').setAttribute('x',x(hi));$('zoneLine').setAttribute('width',Math.max(2,x(lo)-x(hi)));
@@ -1001,6 +1044,8 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     },
     get enabled(){return enabled;},
     set enabled(on){enabled=on;if(id===null)store(KEY,on?'on':'off');wake();},
+    /** Dragged limits of your own machine: depth and stroke length in percent of the rail. */
+    set onlimits(f){onLimits=f;},
     set onmore(f){onMore=f;},
     /** Buttons under the overlay: [{text,title,kind,disabled,run}], or none. */
     controls(items){
@@ -1064,8 +1109,9 @@ video{width:100%;max-height:160px;border-radius:10px}select{width:100%}label sel
 [hidden]{display:none!important}#operator{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:13px}#operator svg{width:12px;height:12px}#operator.you{color:#86e4cd}#operator.other{color:#ffb86b}.row>*{flex:1}#state{color:#86e4cd}
 #watch.mini{position:fixed;left:16px;bottom:20px;width:min(34vw,340px);max-height:38vh;background:#101622;border:2px solid #80e7cf;border-radius:12px}
 #hold{touch-action:none;user-select:none}#hold:active{background:#80e7cf;color:#101622}
+#linkUrl{width:100%;margin:6px 0}#linkBox small{display:block}#camsBack{background:#28364c}.mediaInfo:empty{display:none}#cams{position:fixed;inset:0;z-index:-1;pointer-events:none}.cam{position:fixed;pointer-events:auto;background:#000;border:1px solid #42506a;border-radius:12px;overflow:hidden;cursor:grab;touch-action:none;user-select:none;box-shadow:0 6px 24px #0007}.cam video{display:block;width:100%;height:auto;max-height:80vh;min-height:60px;border-radius:0}.cam p{margin:0;padding:34px 10px 10px;text-align:center}.cam header{position:absolute;top:0;left:0;right:0;gap:4px;padding:4px 6px;background:#0c111bb0;font-size:13px}.cam header span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff}.cam button{padding:2px 7px;font-size:13px;background:#28364cd0}
 #exchange input,#webAddress input{width:100%;margin:6px 0}
-.spot{margin:10px 0}.stick{margin-top:4px;touch-action:none;user-select:none;cursor:grab;border-radius:10px;background:#1a2333;outline-offset:2px}.stick:active{cursor:grabbing}.stick svg{display:block;width:100%;height:auto}
+.spot{margin:10px 0}.holdNote{margin:2px 0;font-size:13px;color:#86e4cd}.spot small{display:block;margin-top:4px}.stick{margin-top:4px;touch-action:none;user-select:none;cursor:grab;border-radius:10px;background:#1a2333;outline-offset:2px}.stick:active{cursor:grabbing}.stick svg{display:block;width:100%;height:auto}
 #addonSettings{margin:12px 0;padding:12px;border:1px solid #40516b;border-radius:12px;background:#192539}
 #addonSettings h4{margin:0 0 6px;font-size:15px;color:#90ebd5}
 #addonSettings input[type=checkbox]{width:18px;height:18px;flex:none}
@@ -1116,23 +1162,23 @@ section:not(.classic) #sharing{border:0;padding:0}
 <div id="hostFine"><button id="hostSurprise">🎲 Surprise me</button><small id="hostPatternInfo" class="info"></small><div id="hostPreview" class="preview"></div>
 <label class="feel"><span>Sensation</span><input id="hostSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
 <div class="row"><button id="hostPlay" class="primary">Start pattern</button><button id="hostStop">Stop motion</button></div>
-<div class="spot"><b>Manual position</b><div id="hostSpot" class="stick"></div></div><p id="hostInfo"></p>
+<div class="spot"><b>Manual position</b><p id="hostSpotNote" class="holdNote"></p><div id="hostSpot" class="stick"></div><small>Left is out, right is deep. 0% and 100% are the limits set by the owner. Speed sets how fast the machine follows. 3 seconds after you let go, the pattern goes on. Stop motion ends everything you started.</small></div><p id="hostInfo"></p>
 <div id="hostReact" class="react"></div>
 <div id="hostQueue" class="box" hidden><p id="hostQueueInfo" role="status"></p><div class="row"><button id="joinQueue">Join queue</button><button id="endTurn" hidden>End my turn</button></div>
 <div id="passBox" class="row" hidden><select id="passTo" aria-label="Pass turn to"></select><button id="passTurn">Pass turn</button></div></div>
 <div id="hostWheel" class="wheel" hidden></div>
 <div id="hostVote" class="box" hidden><p id="hostVoteInfo"></p><div id="hostVoteList" class="list"></div></div>
-<button id="watchRoom" hidden>Watch camera</button><video id="roomVideo" autoplay muted playsinline hidden></video>
+<button id="watchRoom" hidden>Watch camera</button><video id="roomVideo" autoplay muted playsinline hidden></video><div id="roomMedia" hidden></div>
 <p id="roomLog" class="log" hidden></p><div id="roomSay" class="row" hidden><input maxlength="250" placeholder="Message"><button>Send</button></div></div>
 <details data-pages="shared" id="nearby" hidden><summary></summary><div id="nearbyRows" class="list"></div></details>
 <div data-pages="guest" id="viewer" hidden><p id="guestInfo"></p><p id="guestWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="guestMotion" class="motion"></p><div id="guestReact" class="react"></div><video id="watch" hidden autoplay muted playsinline></video>
-<button id="pip" hidden>Picture-in-picture</button>
+<div id="guestMedia" hidden></div><button id="pip" hidden>Picture-in-picture</button>
 <div id="remote" hidden><label>Speed<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
 <label>Pattern<select id="guestPattern"></select></label>
 <div id="guestFine"><button id="guestSurprise">🎲 Surprise me</button><small id="guestPatternInfo" class="info"></small><div id="guestPreview" class="preview"></div>
 <label class="feel"><span>Sensation</span><input id="guestSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
 <div class="row"><button id="guestPlay" class="primary">Start pattern</button><button id="pause">Stop motion</button></div>
-<div class="spot"><b>Manual position</b><div id="guestSpot" class="stick"></div></div>
+<div class="spot"><b>Manual position</b><p id="guestSpotNote" class="holdNote"></p><div id="guestSpot" class="stick"></div><small>Left is out, right is deep. 0% and 100% are the limits set by the owner. Speed sets how fast the machine follows. 3 seconds after you let go, the pattern goes on. Stop motion ends everything you started.</small></div>
 <button id="hold">Hold to move</button></div>
 <button id="leave">Leave</button></div><main><p id="state"></p><p id="operator" data-pages="controls offline" role="status" hidden><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 6a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 6 6Zm-5 5.4a5 4.4 0 0 1 10 0Z" fill="currentColor"/></svg>Operated by <b></b></p>
 <details data-pages="settings offline" id="settings"><summary>Connection settings</summary>
@@ -1157,29 +1203,40 @@ section:not(.classic) #sharing{border:0;padding:0}
 <label data-pages="controls">Depth<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
 <label data-pages="controls">Stroke length<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
 <label data-pages="controls">Max speed<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
-<label data-pages="controls">Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
-<label data-pages="controls">Stay active for<select id="minutes"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="0">Until I stop it</option></select></label>
+<label data-pages="controls">Duration<input id="duration" type="range" min="1" max="60" value="2"><output></output></label>
+<label data-pages="controls">Stay active for<select id="minutes"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="360">6 hours</option><option value="480">8 hours</option><option value="0">Until I stop it</option></select></label>
 <div data-pages="controls patterns" class="row"><button id="ownPlay" class="primary">Start pattern</button><button id="ownStop">Stop motion</button></div>
-<div data-pages="controls" class="spot"><b>Manual position</b><div id="ownSpot" class="stick"></div><small>Drag the tip. 0% and 100% are the ends of your own stroke. Moves at your maximum speed. The position stays while you hold it; 3 seconds after you let go, the pattern goes on.</small></div>
+<div data-pages="controls" class="spot"><b>Manual position</b><p id="ownSpotNote" class="holdNote"></p><div id="ownSpot" class="stick"></div><small>Left is out, right is deep. 0% and 100% are the ends of your own stroke. The machine follows at your maximum speed. While you hold it still, no pattern or other player can move it. 3 seconds after you let go, the pattern goes on. Stop motion prevents that.</small></div>
 <button data-pages="controls" id="try">Test movement for 1 second</button>
 <details data-pages="patterns" id="profiles" hidden><summary>Saved profiles</summary><select id="profile" aria-label="Profile"></select>
 <div class="row"><button id="loadProfile">Load</button><button id="deleteProfile">Delete</button></div>
 <div class="row"><input id="profileName" maxlength="30" placeholder="Name" aria-label="Profile name"><button id="saveProfile">Save current</button></div>
 <small>Pattern, sensation, limits, duration and modes, saved in this browser. Loading never activates the machine.</small></details>
 <details data-pages="sharing" id="sharing"><summary>Share controls</summary>
+<div id="linkBox" class="box"><b>Link for outside the game</b>
+<small>For someone who is not in Bondage Club, for example through a private message or on a phone. They open it in a browser and control your machine within your limits, without an account, add-on or code. One person per link at a time.</small>
+<label>For whom<input id="linkName" type="text" maxlength="30" placeholder="Name, only you see it"></label>
+<label>Works for<select id="linkTime"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60" selected>1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option><option value="480">8 hours</option><option value="720">12 hours</option><option value="1440">1 day</option><option value="4320">3 days</option><option value="10080">1 week</option><option value="0">Until I revoke it</option></select></label>
+<label>Patterns and speed<input id="linkPatterns" type="checkbox" checked></label>
+<label>Manual position<input id="linkManual" type="checkbox" checked></label>
+<label>Camera (no audio)<input id="linkCamera" type="checkbox"></label>
+<button id="makeLink" class="primary">Create link</button><input id="linkUrl" readonly hidden aria-label="Link"><p id="linkInfo" role="status"></p><div id="linkList" class="list"></div>
+<small>Whoever has the link can use it, so only send it to someone you trust. Keep the game open and select Activate. You and the guest can see each other’s IP address; a connection server (0.peerjs.com) brings you together. STOP, Disconnect or reloading the game ends all links; going to another room does not. Adults only.</small></div>
 <label>Who can control<select id="access"><option value="room">Everyone in the room</option><option value="friends">Friends only</option><option value="granted">Only players I approve</option><option value="invited">Only the player I invite</option></select></label>
 <small>Applies to game actions and shared controls. Toys and the in-game fuck machine follow your item permissions in the game. Blocked players never have access.</small>
 <div id="roomShare"><div><label>Allow patterns and speed<input id="roomPatterns" type="checkbox" checked></label>
 <label>Allow manual position<input id="roomManual" type="checkbox" checked></label>
-<label>Include camera (no audio)<input id="roomCamera" type="checkbox"></label>
+<label>Include camera<input id="roomCamera" type="checkbox"></label>
+<label>Include my microphone<input id="roomMic" type="checkbox"></label>
+<label>Let viewers turn on their camera and microphone<input id="roomBack" type="checkbox"></label>
 <label>Allow chat<input id="roomChat" type="checkbox"></label>
 <div id="requestsBox"><label>Accept control requests<input id="requests" type="checkbox"></label>
 <small>The whole room can then see that you accept requests.</small></div>
-</div><label>Take turns<select id="turns"><option value="0" selected>Off · everyone at once</option><option value="30">30 seconds each</option><option value="60">1 minute each</option><option value="120">2 minutes each</option><option value="300">5 minutes each</option></select></label>
+</div><label>Take turns<select id="turns"><option value="0" selected>Off · everyone at once</option><option value="15">15 seconds each</option><option value="30">30 seconds each</option><option value="45">45 seconds each</option><option value="60">1 minute each</option><option value="90">1½ minutes each</option><option value="120">2 minutes each</option><option value="180">3 minutes each</option><option value="300">5 minutes each</option><option value="600">10 minutes each</option><option value="900">15 minutes each</option></select></label>
 <label>Next turn<select id="order"><option value="line">In queue order</option><option value="wheel">Wheel of fortune</option></select></label>
 <button id="shareRoom" class="primary">Start sharing</button>
 <div id="ownReact" class="react"></div>
-<div id="grantBox" class="box" hidden><b>Temporary access</b><div class="row"><select id="grantWho" aria-label="Player"><option value="">Choose a player</option></select><select id="grantTime" aria-label="Duration"><option value="2">2 minutes</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div><button id="grant">Give access</button><div id="grantList" class="list"></div></div>
+<div id="grantBox" class="box" hidden><b>Temporary access</b><div class="row"><select id="grantWho" aria-label="Player"><option value="">Choose a player</option></select><select id="grantTime" aria-label="Duration"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5" selected>5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select></div><button id="grant">Give access</button><div id="grantList" class="list"></div></div>
 <div id="queueBox" class="box" hidden><p id="queueInfo"></p><div class="row"><button id="skipTurn">Skip turn</button><button id="spin">🎡 Spin the wheel</button></div></div>
 <div id="ownWheel" class="wheel" hidden></div>
 <button id="startVote">Start a vote</button><div id="voteBox" class="box" hidden><p id="voteInfo"></p><div id="voteList" class="list"></div></div><p id="viewerCount"></p>
@@ -1191,7 +1248,9 @@ section:not(.classic) #sharing{border:0;padding:0}
 <div id="exchange" hidden><input id="ticket" readonly aria-label="Guest invitation"><button id="copyTicket">Copy invitation</button>
 <p>The guest replies by whisper. You can also paste the reply here.</p>
 <input id="reply" placeholder="BCA2.…"><button id="submitReply">Apply reply</button></div>
-<label>Include camera (no audio)<input id="camera" type="checkbox"></label>
+<label>Include camera<input id="camera" type="checkbox"></label>
+<label>Include my microphone · add-on only<input id="mic" type="checkbox"></label>
+<label>Let them turn on their camera and microphone · add-on only<input id="back" type="checkbox"></label>
 <label>Allow chat<input id="chat" type="checkbox"></label>
 <label>Allow patterns and speed<input id="control" type="checkbox" checked></label>
 <label>Allow manual position<input id="inviteManual" type="checkbox" checked></label>
@@ -1209,6 +1268,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 <label>Background<input id="overlayShade" type="range" min="20" max="100" step="5" value="90"><output id="shadeValue"></output></label>
 <label>Compact controls under the overlay<input id="compactOn" type="checkbox"></label>
 <label>Separate overlay for every machine here<input id="multi" type="checkbox"></label>
+<label>Show cameras over the game<input id="camFloat" type="checkbox" checked></label>
 <button id="centerOverlay">Reset overlay position</button></div>
 <div class="group"><h4>Menu and room</h4>
 <label>Show OSSM button in the bottom right<input type="checkbox" id="showMenu" checked></label>
@@ -1222,9 +1282,12 @@ section:not(.classic) #sharing{border:0;padding:0}
 <form data-pages="guest sharing" hidden><p id="log"></p><div class="row"><input maxlength="250" placeholder="Message"><button>Send</button></div></form>
 </div>
 </section>
-<nav><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav><div id="toasts" role="status" aria-live="polite"></div>`;
+<div id="cams"></div><nav><button id="camsBack" hidden>Show cameras</button><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav><div id="toasts" role="status" aria-live="polite"></div>`;
 const $=q=>ui.querySelector(q), modes=new Set(), now=()=>performance.now();
 // What a variant of the add-on may add; see demo.js
+const GUEST_PAGE='https://kinkygameindustry.github.io/bc-ossm/versions/0.3.10-beta/Gast';
+// Links for people outside the game, by a negative number; see links.js
+const outside=new Map();
 const extension={allowed:()=>false,pages:list=>list,tick(){},stop(){},holder:()=>undefined,links:()=>null};
 let openVideo=()=>navigator.mediaDevices.getUserMedia({video:true,audio:false});
 let socket,drive,armed=0,previous,pulses={},session,scope='',partner,wasAway=false;
@@ -1315,10 +1378,12 @@ function halt(message,hard=false){
   note(hard&&socket?[message,'Stop requested. Verify standstill.'].filter(Boolean).join(' · '):message);
   if(running||hard)transmit({type:hard?'stop':'disarm'});
 }
-function stop(message=''){
+/** keepLinks: links for outside the game stay when you go to another room. */
+function stop(message='',keepLinks=false){
   if(retryUntil){cancelRetry();machineState='Offline';}
   halt(message,true);
   cancelHost();endSharing();revoke();dismiss();leaveRoom(true);extension.stop();
+  if(keepLinks)outsideLeaveRoom();else outsideStop();
 }
 $('#stop').onclick=()=>stop();
 
@@ -1446,7 +1511,11 @@ function remotePulse(id,kind,factor,ms,mode){
   remotePulses.set(id,{kind,factor,mode,end:now()+ms});
 }
 function strengthAt(time){
-  if(armed<=time||time<manualUntil)return 0;
+  return time<manualUntil?0:wantedAt(time);
+}
+/** The same without looking at a held manual position. */
+function wantedAt(time){
+  if(armed<=time)return 0;
   let strength=!modes.has('machine')?0:game.items.special?special?.level??0:game.items.machine;
   for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
   for(const p of remotePulses.values())if(p.end>time)strength=Math.max(strength,p.factor);
@@ -1477,12 +1546,13 @@ function remoteStop(id,gently=false){
   // Explicit cancellation must not wait for the manual hold or the next 150 ms tick.
   const other=manualOwner!==null||strengthAt(now())>0;
   if(manual?!gently:!other)transmit({type:'cancel'});
-  seen((id===game.me?'Your commands':'Commands from #'+id)+' cancelled.'+(other&&armed?' Another motion source remains active.':''));
+  seen((id===game.me?'Your commands':'Commands from '+named(id))+' cancelled.'+(other&&armed?' Another motion source remains active.':''));
 }
 function endSharing(){
   if(!sharing)return;
   sharing=false;turn=null;joined.clear();clearSocial();
-  for(const id of others())remoteStop(id);
+  // Links for outside the game are separate from sharing with the room
+  for(const id of others())if(!outside.has(id))remoteStop(id);
   nextMove.clear();closeViewers();
 }
 /** Everyone except the owner who has a command running. */
@@ -1547,9 +1617,8 @@ function openMachine(take){
     }
     if(m.standstill){note('Stopped · standstill reported by device.');return;}
     if('motion' in m){
-      live={depth:m.depth,stroke:m.stroke,manual:m.manual};
-      machineMotion({position:m.motion,depth:m.depth,stroke:m.stroke});
-      return overlay.real(m.motion,m.depth-m.stroke,m.depth,ownLabel(),ownWho());
+      live={manual:m.manual,safety:m.safety,position:m.motion};
+      return showOwn(true);
     }
     if(m.patterns){machineChoice='';patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,pattern??m.pattern);canManual=m.manual;return;}
     if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
@@ -1557,6 +1626,24 @@ function openMachine(take){
     report=m.report;machineState=retryUntil?'Reconnecting…':m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
   },disconnect);
 }
+/** The limits as set here, within the safety limits of the machine. The machine itself still reports older ones until it is activated. */
+function ownRange(){
+  const depth=Math.min(value('depth')/100,live.safety.depth),stroke=Math.min(value('length')/100,live.safety.stroke,depth);
+  return {depth,stroke};
+}
+/** sampled: a new position came in. */
+function showOwn(sampled=false){
+  if(!live)return;
+  const {depth,stroke}=ownRange();
+  if(sampled)machineMotion({position:live.position,depth,stroke});
+  overlay.real(live.position,depth-stroke,depth,ownLabel(),ownWho());
+}
+// Dragging the limits in the overlay is the same as moving both sliders
+const sendLimits=paced(100,()=>{if(armed)transmit({type:'limits',depth:value('depth'),stroke:value('length'),max:value('speed')});});
+overlay.onlimits=(depth,stroke)=>{
+  for(const [id,v] of [['depth',depth],['length',stroke]]){$('#'+id).value=String(v);$('#'+id).nextElementSibling.textContent=v+'%';}
+  sendLimits();showOwn();
+};
 const ownLabel=()=>'Your OSSM · live'+(live?.manual?' · manual':'')+(armed?' · requested '+requested+'%':'')+' · '+(report?report.moving?'reported moving':'reported still':'no recent report');
 $('#arm').onclick=()=>{
   if(armed)return halt('Pause requested');
@@ -1572,6 +1659,7 @@ function pulse(key,factor,ms=value('duration')*1000,from=null){
   if(armed>now()&&(key==='test'||modes.has(key)))pulses[key]={factor,end:now()+ms,from};
 }
 function allowed(id){
+  if(outside.has(id))return guestOpen(outside.get(id).guest);
   if(!eligible(id))return false;
   if(id===game.me)return true;
   if(session?.id===id&&session.activeControl||extension.allowed(id))return true;
@@ -1595,7 +1683,7 @@ function remoteMove(id,m){
   if(!Number.isInteger(m.power)||m.power<1||m.power>100||m.mode!==undefined&&!modes.has(m.mode))return;
   if(now()<(nextMove.get(id)??0))return;
   nextMove.set(id,now()+400);
-  seen('Remote control by #'+id+(m.mode?' → '+MODES[m.mode]:'')+(armed?' · moving':' · click Activate first'));
+  seen('Remote control by '+named(id)+(m.mode?' → '+MODES[m.mode]:'')+(armed?' · moving':' · click Activate first'));
   endManual(id);remotePulse(id,'pulse',m.power/100,m.mode?value('duration')*1000:1000,m.mode);
 }
 function newTurn(id,length=0){
@@ -1628,10 +1716,10 @@ function announce(time){
   relay({id,key:want?shareKey:old.key},want?'share':'unshare',want?offer:undefined);
 }
 /** Who controls, what was asked and what the device reports, for players who share the machine. */
-const status=()=>({by:controller(),motion:{want:requested,state:report?.state??null,moving:report?.moving===true,speed:report?.speed??null}});
+const status=()=>({by:outside.has(controller())?null:controller(),guest:outside.has(controller()),motion:{want:requested,state:report?.state??null,moving:report?.moving===true,speed:report?.speed??null}});
 function readStatus(o){
   const m=o.motion,n=v=>Number.isInteger(v)&&v>=0&&v<=100?v:0;
-  return {by:isMember(o.by)?o.by:null,want:n(m?.want),report:typeof m?.state==='string'&&/^[a-z_]{1,20}$/.test(m.state)?{state:m.state,moving:m.moving===true,speed:n(m.speed)}:null};
+  return {by:isMember(o.by)?o.by:null,guest:o.guest===true,want:n(m?.want),report:typeof m?.state==='string'&&/^[a-z_]{1,20}$/.test(m.state)?{state:m.state,moving:m.moving===true,speed:n(m.speed)}:null};
 }
 function showShares(){
   const list=$('#hosts'),old=list.value;
@@ -1647,7 +1735,7 @@ function showShares(){
   fillPatterns($('#hostPattern'),s.patterns,s.pattern);showSensation('hostSensation',s.sensation);
   $('#hostPattern').parentElement.hidden=$('#hostFine').hidden=!s.play||!s.patterns.length;$('#hostPlay').hidden=!s.play;$('#hostSpot').parentElement.hidden=!s.manual;
   $('#hostSurprise').hidden=!s.fav.length;explain('hostPattern','hostPatternInfo','hostSensation');
-  showWho($('#hostWho'),s.by,'Nobody is controlling this machine right now.');showMotion($('#hostMotion'),s.want,s.report);
+  showWho($('#hostWho'),s.by,s.guest?'Controlled by a guest outside the game':'Nobody is controlling this machine right now.');showMotion($('#hostMotion'),s.want,s.report);
   const mine=!s.turns||s.turn?.id===game.me,left=s.turn?Math.max(0,Math.ceil((s.turn.ends-Date.now())/1000)):0;
   const whose=s.turn&&!mine?nameOf(s.turn.id):'';
   if(!mine||!s.active)cancelHost();
@@ -1702,7 +1790,7 @@ overlay.follow(()=>{
   if(followed!==null&&!eligible(followed))followed=null;
   const id=followed,v=id&&trackAt(id);
   if(!v)return null;
-  return {p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of '+named(id)+' · live',who:session?.guest?session.live?whoLine(session.by,undefined,session.active):null:shareWho(shares.get(id))};
+  return {p:v.p,lo:v.depth-v.stroke,hi:v.depth,label:'OSSM of '+named(id)+' · live',who:session?.guest?session.live?whoLine(session.by,undefined,session.active,session.guestBy):null:shareWho(shares.get(id))};
 });
 $('#overlay').onchange=()=>{
   overlay.enabled=$('#overlay').checked;
@@ -1915,8 +2003,8 @@ function checkAccess(){
   if(manualOwner!==null&&!allowed(manualOwner))remoteStop(manualOwner);
   if(sharing){
     const rights=roomRights();
-    if(!rights.patterns)for(const id of others())if(id!==manualOwner)remoteStop(id);
-    if(!rights.manual&&manualOwner!==null&&manualOwner!==game.me)remoteStop(manualOwner);
+    if(!rights.patterns)for(const id of others())if(id!==manualOwner&&!outside.has(id))remoteStop(id);
+    if(!rights.manual&&manualOwner!==null&&manualOwner!==game.me&&!outside.has(manualOwner))remoteStop(manualOwner);
   }
   for(const id of viewers.keys())if(!allowed(id))closeViewer(id);
 }
@@ -1930,12 +2018,12 @@ function followMachinePattern(){
   if(p&&p.idx!==chosenPattern()){choosePattern(p.idx);seen('In-game fuck machine · pattern '+p.name);}
 }
 /** What the page of a guest shows, sent a few times a second. */
-const guestState=s=>({stamp:now(),activation,active:!!armed,modes:[...modes],pattern:chosenPattern(),sensation:value('sensation'),fav:favoritePatterns(),play:s.rights.patterns,manual:canManual&&s.rights.manual,you:s.id,name:named(controller()),...status()});
+const guestState=s=>({stamp:now(),activation,active:!!armed,modes:[...modes],pattern:chosenPattern(),sensation:value('sensation'),fav:favoritePatterns(),play:s.rights.patterns,manual:canManual&&s.rights.manual,you:s.id,...status(),by:controller(),name:outside.has(controller())?'a guest':named(controller())});
 function tick(){
   const time=now(),here=room();
   const apart=away();
   if(here!==scope&&!apart){
-    if(armed||session||sharing||hostTarget||watching)stop(here?'You entered another room':'You left the room');
+    if(armed||session||sharing||hostTarget||watching)stop(here?'You entered another room':'You left the room',true);
     if(scope!==here){told.clear();toldAt.clear();shares.clear();nearby.clear();heard.clear();presenceSent='';partner=followed=null;resetTracks();$('#who').replaceChildren();scope=here;}
   }
   // Back in the same room: the others lost sight of what was shared
@@ -1953,7 +2041,7 @@ function tick(){
     if(session.toldPatterns!==patternList){session.toldPatterns=patternList;session.dc.send(JSON.stringify({patterns:patternList}));}
   }
   if(retryAt&&time>=retryAt&&!socket)openMachine(false);
-  extension.tick(time,apart);
+  extension.tick(time,apart);outsideTick(time);mediaTick();
   if(armed){
     const current=game.items;
     for(const k of ['anal','vaginal']){
@@ -1975,12 +2063,13 @@ function tick(){
   // The red STOP is for the player with the machine; others stop with Stop motion
   $('#own').hidden=$('#arm').hidden=$('#stop').hidden=!socket&&!retryUntil;
   machineConnected(!!socket);
-  if(socket&&live&&own.at)overlay.real(own.p,live.depth-live.stroke,live.depth,ownLabel(),ownWho());
+  if(socket&&live&&own.at)showOwn();
   overlay.wake();for(const o of extras.values())o.wake();
   if(hostPlaying&&time>=hostQuiet&&time-hostAlive>2000)hostPlay();
   if(guestPlaying&&!session?.guest)cancelGuest();
   if(guestPlaying&&time>=guestQuiet&&time-guestAlive>1000)guestPlay();
   setText($('#hostPlay'),hostPlaying?time<hostQuiet?'Holding position':'Playing · update':'Start pattern');setText($('#guestPlay'),guestPlaying?time<guestQuiet?'Holding position':'Playing · update':'Start pattern');
+  setText($('#hostSpotNote'),holdText($('#hostSpot'),hostQuiet-time,hostPlaying));setText($('#guestSpotNote'),holdText($('#guestSpot'),guestQuiet-time,guestPlaying));
   if(session&&!session.guest&&session.live&&session.dc?.readyState==='open'){const track=takeTrack('guest');if(track)session.dc.send(JSON.stringify({track}));}
   const op=$('#operator');op.hidden=!operator;
   if(operator){setText(op.querySelector('b'),OPERATORS[operator]??OPERATORS.app);op.classList.toggle('you',operator==='you');op.classList.toggle('other',!['you','free','unknown'].includes(operator));}
@@ -1992,16 +2081,16 @@ function tick(){
     showMotion($('#ownMotion'),requested,report);explain('pattern','patternInfo','sensation');
     const star=favorites.has(patternList.find(p=>p.idx===chosenPattern())?.name);
     setText($('#star'),star?'★ Favorite':'☆ Favorite');$('#star').setAttribute('aria-pressed',String(star));
-    $('#ownSpot').parentElement.hidden=!canManual;setText($('#ownPlay'),ownPlaying?time<manualUntil?'Holding position':'Playing':'Start pattern');
+    $('#ownSpot').parentElement.hidden=!canManual;setText($('#ownSpotNote'),armed?holdText($('#ownSpot'),manualOwner===game.me?manualUntil-time:0,wantedAt(time)>0):'Select Activate first');setText($('#ownPlay'),ownPlaying?time<manualUntil?'Holding position':'Playing':'Start pattern');
   }
   if(session?.guest&&session.live){
-    showWho($('#guestWho'),session.by,'Nobody is controlling this machine right now.');showMotion($('#guestMotion'),session.want??0,session.report);
+    showWho($('#guestWho'),session.by,session.guestBy?'Controlled by a guest outside the game':'Nobody is controlling this machine right now.');showMotion($('#guestMotion'),session.want??0,session.report);
     explain('guestPattern','guestPatternInfo','guestSensation');
   }
   overlay.controls(compactItems());
   setText($('#state'),machineState+(armed?' · '+(armed===Infinity?'until you stop':Math.ceil((armed-time)/1000)+' s')+' · requested '+requested+'%':' · Inactive'));
   updateMenu();
-  setText($('#open span'),pending?'Invitation':requests.size?'Control request':(session?.stream?'● CAM · ':'')+(sharing?'Sharing · ':'')+'OSSM'+(armed?' · ON':''));
+  setText($('#open span'),pending?'Invitation':requests.size?'Control request':onAir()+(sharing?'Sharing · ':'')+'OSSM'+(armed?' · ON':''));
 }
 function players(){
   if(session)return;
@@ -2019,7 +2108,7 @@ const share=t=>$('#share').textContent=t;
 function revoke(){
   const s=session;
   if(!s)return;
-  clearTimeout(s.probe);cancelGuest();resetMini();session=null;
+  clearTimeout(s.probe);cancelGuest();resetMini();closeOut(s);session=null;
   if(s.activeControl)remoteStop(s.id);
   $('#exchange').hidden=true;$('#reply').value=$('#ticket').value='';
   if(!s.external&&!s.remoteEnd&&s.dc?.readyState!=='open')relay(s,'end');
@@ -2030,7 +2119,7 @@ function revoke(){
   $('#verify').hidden=$('#preview').hidden=$('form').hidden=true;
   $('#code').value=$('#log').textContent=$('form input').value='';
   disable(INVITE_FIELDS,false);
-  $('#control').checked=$('#inviteManual').checked=true;$('#chat').checked=$('#camera').checked=false;
+  $('#control').checked=$('#inviteManual').checked=true;$('#chat').checked=$('#camera').checked=$('#mic').checked=$('#back').checked=false;
   $('#revoke').disabled=true;share('Access revoked.');
 }
 /** Ends the private session. The machine stays active; only what this guest was moving ends. */
@@ -2056,6 +2145,7 @@ function receive(s,raw){
   }
   if(s.guest)return viewerMessage(s,m);
   if(!s.live)return;
+  if(m.media)return readBack(s,m.media);
   if(s.chat&&typeof m.text==='string')log('Guest · '+m.text.slice(0,250));
   if(typeof m.react==='string')return reaction(s.id,m.react);
   if(s.activeControl)guestCommand(s,m);
@@ -2105,11 +2195,14 @@ function peer(s){
     if(pc.connectionState==='disconnected')s.lost=setTimeout(failed,10000);
   };
   if(s.guest){
-    pc.ontrack=e=>{if(validSession(s))$('#watch').srcObject=new MediaStream([e.track]);};
+    takeTracks(s);const keepTrack=pc.ontrack;
+    pc.ontrack=e=>{keepTrack(e);if(validSession(s)&&e.track.kind==='video')$('#watch').srcObject=new MediaStream([e.track]);};
     pc.ondatachannel=e=>{if(validSession(s)&&!s.dc)wire(s,e.channel);else e.channel.close();};
   }else{
     // Always there, so the camera can go on and off without a new connection
-    const video=pc.addTransceiver('video',{direction:'sendonly'});
+    // Sound comes first: older versions show the last line they get
+    if(!s.external){takeTracks(s);s.audio=pc.addTransceiver('audio',{direction:'sendrecv'}).sender;}
+    const video=pc.addTransceiver('video',{direction:s.external?'sendonly':'sendrecv'});
     if(s.external&&video.setCodecPreferences){
       const codecs=RTCRtpSender.getCapabilities('video')?.codecs||[];
       const vp8=codecs.find(c=>c.mimeType==='video/VP8');
@@ -2157,7 +2250,7 @@ async function incoming(id,raw){
     const offer=JSON.parse(body);
     if(shares.get(id)?.key!==key)relay({id,key},'here');
     if(!offer||typeof offer!=='object')return;
-    shares.set(id,{id,key,activation:offer.activation,camera:offer.camera===true,chat:offer.chat===true,turn:offer.turn&&Number.isInteger(offer.turn.id)&&Number.isFinite(offer.turn.ends)?offer.turn:null,active:offer.active===true,
+    shares.set(id,{id,key,activation:offer.activation,camera:offer.camera===true,chat:offer.chat===true,mic:offer.mic===true,back:offer.back===true,turn:offer.turn&&Number.isInteger(offer.turn.id)&&Number.isFinite(offer.turn.ends)?offer.turn:null,active:offer.active===true,
       patterns:Array.isArray(offer.patterns)?offer.patterns.slice(0,40):[],pattern:offer.pattern,sensation:offer.sensation,fav:Array.isArray(offer.fav)?offer.fav.filter(Number.isInteger).slice(0,40):[],play:offer.play!==false,manual:offer.manual===true,
       ...readStatus(offer),...readSocial(id,key,offer)});return showShares();
   }
@@ -2175,7 +2268,7 @@ async function incoming(id,raw){
   }
   if(kind==='invite'&&!session&&!pending){
     pending={id,key,until:now()+90000};
-    $('#request').textContent='Invitation to control the OSSM of #'+id+'. Adults only. Your IP address may be visible to the other player. Your camera and microphone stay off.';
+    $('#request').textContent='Invitation to control the OSSM of #'+id+'. Adults only. Your IP address may be visible to the other player. Your camera and microphone stay off until you turn them on yourself.';
     $('#incoming').hidden=false;showPanel(true);$('#pages').scrollTop=0;
     note('Invitation from #'+id+'. Accept or Decline at the top.');return;
   }
@@ -2193,7 +2286,7 @@ async function incoming(id,raw){
       share('Accepted. Connecting…');peer(s);await describe(s,'offer');
     }else if(kind==='offer'&&s.guest&&!s.pc){
       const pc=peer(s);
-      await pc.setRemoteDescription({type:'offer',sdp:await unpack(body)});
+      await pc.setRemoteDescription({type:'offer',sdp:await unpack(body)});prepareBack(s);
       await describe(s,'answer');
     }else if(kind==='answer'&&!s.guest&&s.pc?.signalingState==='have-local-offer'){
       await s.pc.setRemoteDescription({type:'answer',sdp:await unpack(body)});
@@ -2219,7 +2312,7 @@ function chooseRoute(s,route){
   if(route==='external'){
     s.external=true;
     try{
-      s.page='https://kinkygameindustry.github.io/bc-ossm/versions/0.3.10-beta/Gast';
+      s.page=GUEST_PAGE;
       if($('#route').value==='external'&&$('#page').value.trim()){
         const u=new URL($('#page').value.trim());
         if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();
@@ -2248,7 +2341,7 @@ function viewerMessage(s,m){
     if(!m.active||s.activation!==m.activation)cancelGuest();
     s.active=m.active;s.activation=m.activation;
     disable(GUEST_CONTROLS,!s.active);
-    Object.assign(s,readStatus(m));s.pattern=m.pattern;s.play=m.play!==false;s.fav=Array.isArray(m.fav)?m.fav.filter(Number.isInteger).slice(0,40):[];
+    {const {guest,...now}=readStatus(m);Object.assign(s,now);s.guestBy=guest||m.by<0;}s.pattern=m.pattern;s.play=m.play!==false;s.fav=Array.isArray(m.fav)?m.fav.filter(Number.isInteger).slice(0,40):[];
     showSensation('guestSensation',m.sensation);
   }
   if(Number.isFinite(m.stamp))s.stamp=m.stamp;
@@ -2266,7 +2359,7 @@ function viewerMessage(s,m){
     if(!s.live){s.live=true;s.until=now()+1800000;}
     if(m.control!==true){cancelGuest();s.active=false;}
     if(!s.active)disable(GUEST_CONTROLS,true);
-    s.chat=m.chat===true;s.control=m.control===true;
+    s.chat=m.chat===true;s.control=m.control===true;s.shown=m.camera!==false;readMedia(s,m);
     if(m.camera===false)resetMini();
     $('#watch').hidden=$('#pip').hidden=m.camera===false;
     // Browsers pause a video that was hidden or moved
@@ -2279,9 +2372,9 @@ $('#pause').onclick=()=>{cancelGuest();guestSend({stop:true});};
 
 // What the invited player gets. While connected, every choice can change without a new invitation.
 function tellRights(s){
-  s.dc.send(JSON.stringify({ready:true,chat:s.chat,control:s.control,camera:!!s.stream,modes:[...modes]}));
+  s.dc.send(JSON.stringify({ready:true,chat:s.chat,control:s.control,camera:!!s.stream,...mediaOffer(s),modes:[...modes]}));
   $('form').hidden=!s.chat;
-  const list=[s.stream&&'camera',s.chat&&'chat',s.rights.patterns&&'patterns and speed',s.rights.manual&&'manual position'].filter(Boolean);
+  const list=[s.stream&&'camera',s.micTrack&&'microphone',s.chat&&'chat',s.rights.patterns&&'patterns and speed',s.rights.manual&&'manual position'].filter(Boolean);
   share('Connected with #'+s.id+' · '+(list.length?'Shared: '+list.join(', '):'Nothing shared right now')+'. Change this at any time with the checkboxes. Up to 30 minutes.');
 }
 async function openCamera(s){
@@ -2350,10 +2443,11 @@ setTimeout(()=>{try{tick();}catch{}});
 const MAX_VIEWERS=10;
 const viewers=new Map();
 let roomStream=null,roomStreamWait=null,watching=null;
-const playerName=id=>game.people.find(c=>c.MemberNumber===id)?.Name??'',nameOf=id=>playerName(id)+' #'+id;
+const playerName=id=>outside.get(id)?.name??game.people.find(c=>c.MemberNumber===id)?.Name??'',nameOf=id=>playerName(id)+(outside.has(id)?'':' #'+id);
 /** Only the name, for what is shown over the game. */
 const named=id=>playerName(id)||'a player';
-const roomOffer=()=>({camera:$('#roomCamera').checked,chat:$('#roomChat').checked});
+const roomOffer=()=>({camera:$('#roomCamera').checked,chat:$('#roomChat').checked,mic:$('#roomMic').checked,back:$('#roomBack').checked});
+const anyOffer=o=>o.camera||o.chat||o.mic||o.back;
 function roomLog(text,where='#roomLog'){
   const el=$(where);el.hidden=false;el.textContent=(el.textContent+'\n'+text).trim().slice(-1800);el.scrollTop=el.scrollHeight;
 }
@@ -2376,7 +2470,7 @@ function closeRoomCamera(){
   stopTracks(roomStream);roomStream=null;
   if(!session?.stream){$('#preview').srcObject=null;$('#preview').hidden=true;}
 }
-const tellViewer=v=>v.dc.send(JSON.stringify({hello:true,...roomOffer(),camera:!!roomStream}));
+const tellViewer=v=>v.dc.send(JSON.stringify({hello:true,...roomOffer(),camera:!!roomStream,...mediaOffer(v)}));
 function tellViewers(){for(const [id,v] of viewers)if(sharing&&allowed(id)&&v.dc?.readyState==='open')tellViewer(v);}
 function closeViewer(id,tell=true){
   const v=viewers.get(id);
@@ -2391,21 +2485,24 @@ function closeViewers(){for(const id of [...viewers.keys()])closeViewer(id);}
 async function addViewer(id){
   const offer=roomOffer();
   if(viewers.has(id))closeViewer(id,false);
-  if(!offer.camera&&!offer.chat)return;
+  if(!anyOffer(offer))return;
   if(viewers.size>=MAX_VIEWERS)return relay({id,key:shareKey},'vfull');
-  const pc=new RTCPeerConnection(ICE),v={pc,dc:null};
+  const pc=new RTCPeerConnection(ICE),v={id,pc,dc:null};takeTracks(v);
   viewers.set(id,v);
   pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)&&viewers.get(id)===v)closeViewer(id,false);};
   try{
     // Always a video line, so the camera can go on and off without a new connection
-    v.video=pc.addTransceiver('video',{direction:'sendonly'}).sender;
+    v.audio=pc.addTransceiver('audio',{direction:'sendrecv'}).sender;
+    v.video=pc.addTransceiver('video',{direction:'sendrecv'}).sender;
     if(offer.camera){const track=await cameraTrack();if(viewers.get(id)!==v)return;if(!track||!sharing||!allowed(id)||!roomOffer().camera)return closeViewer(id);await v.video.replaceTrack(track);if(viewers.get(id)!==v)return;}
     const dc=v.dc=pc.createDataChannel('room');
     dc.onopen=()=>{if(viewers.get(id)===v&&sharing&&allowed(id))tellViewer(v);};
     dc.onclose=()=>{if(viewers.get(id)===v)closeViewer(id,false);};
     dc.onmessage=e=>{
-      if(!sharing||viewers.get(id)!==v||!allowed(id)||!roomOffer().chat||typeof e.data!=='string'||e.data.length>600)return;
+      if(!sharing||viewers.get(id)!==v||!allowed(id)||typeof e.data!=='string'||e.data.length>600)return;
       let m;try{m=JSON.parse(e.data);}catch{return;}
+      if(m?.media)return readBack(v,m.media);
+      if(!roomOffer().chat)return;
       if(typeof m?.text!=='string'||!m.text.trim())return;
       const line=nameOf(id)+' · '+m.text.slice(0,250);
       roomLog(line,'#hostLog');
@@ -2420,7 +2517,8 @@ async function watchOffer(id,body){
   const s=shares.get(id);
   if(!watching||watching.id!==id||!s||watching.pc)return;
   const pc=watching.pc=new RTCPeerConnection(ICE),w=watching;
-  pc.ontrack=e=>{if(watching===w){$('#roomVideo').srcObject=new MediaStream([e.track]);$('#roomVideo').hidden=w.camera===false;}};
+  takeTracks(w);const keepTrack=pc.ontrack;
+  pc.ontrack=e=>{keepTrack(e);if(watching===w&&e.track.kind==='video'){$('#roomVideo').srcObject=new MediaStream([e.track]);$('#roomVideo').hidden=w.camera===false;}};
   pc.ondatachannel=e=>{
     if(watching!==w)return e.channel.close();
     w.dc=e.channel;
@@ -2428,9 +2526,9 @@ async function watchOffer(id,body){
       let d;try{d=JSON.parse(m.data);}catch{return;}
       if(watching!==w||!eligible(id)||!d)return;
       if(d.hello){
-        w.chat=d.chat===true;w.camera=d.camera!==false;$('#roomSay').hidden=!w.chat;$('#roomVideo').hidden=!w.camera||!$('#roomVideo').srcObject;
+        w.chat=d.chat===true;w.camera=d.camera!==false;readMedia(w,d);$('#roomSay').hidden=!w.chat;$('#roomVideo').hidden=!w.camera||!$('#roomVideo').srcObject;
         if(!$('#roomVideo').hidden)$('#roomVideo').play().catch(()=>{});
-        roomLog((w.told?'Now shared by ':'Connected to ')+nameOf(id)+' · '+([w.camera&&'camera',w.chat&&'chat'].filter(Boolean).join(' and ')||'nothing'));w.told=true;
+        roomLog((w.told?'Now shared by ':'Connected to ')+nameOf(id)+' · '+([w.camera&&'camera',w.mic&&'sound',w.chat&&'chat'].filter(Boolean).join(' and ')||'nothing'));w.told=true;
       }
       if(w.chat&&typeof d.text==='string')roomLog(d.text.slice(0,300));
     };
@@ -2438,7 +2536,7 @@ async function watchOffer(id,body){
   };
   pc.onconnectionstatechange=()=>{if(watching===w&&['failed','closed'].includes(pc.connectionState))leaveRoom();};
   try{
-    await pc.setRemoteDescription({type:'offer',sdp:await unpack(body)});
+    await pc.setRemoteDescription({type:'offer',sdp:await unpack(body)});prepareBack(w);
     const data=await packed(pc,'answer');
     if(watching===w)relay({id,key:s.key},'vanswer',data);
   }catch{if(watching===w)leaveRoom();}
@@ -2446,7 +2544,7 @@ async function watchOffer(id,body){
 function leaveRoom(tell=false){
   const w=watching;
   if(!w)return;
-  watching=null;
+  closeOut(w);watching=null;
   const s=shares.get(w.id);
   if(tell&&s?.key===w.key&&present(w.id))relay(w,'unwatch');
   w.dc?.close();w.pc?.close();
@@ -2478,15 +2576,15 @@ function viewersTick(){
   for(const id of [...viewers.keys()])if(!sharing||!present(id)||!allowed(id))closeViewer(id,sharing&&present(id));
   if(watching&&!shares.has(watching.id))leaveRoom();
   const s=chosenShare();
-  $('#watchRoom').hidden=!s||!(s.camera||s.chat||watching?.id===s.id);
-  if(s)setText($('#watchRoom'),watching?'Leave camera and chat':s.camera&&s.chat?'Watch camera and chat':s.camera?'Watch camera':'Join chat');
+  $('#watchRoom').hidden=!s||!(anyOffer(s)||watching?.id===s.id);
+  if(s)setText($('#watchRoom'),watching?'Leave camera and chat':s.camera&&s.chat?'Watch camera and chat':s.camera?'Watch camera':s.chat?'Join chat':s.mic?'Listen':'Connect camera');
   $('#hostSay').hidden=!(sharing&&roomOffer().chat&&viewers.size);
   setText($('#viewerCount'),sharing&&viewers.size?viewers.size+' of '+MAX_VIEWERS+' watching':'');
 }
 $('#watchRoom').onclick=()=>{
   if(watching)return leaveRoom(true);
   const id=Number($('#hosts').value),s=shares.get(id);
-  if(!s||!(s.camera||s.chat))return;
+  if(!s||!anyOffer(s))return;
   watching={id,key:s.key,chat:false};$('#roomLog').textContent='';roomLog('Connecting to '+nameOf(id)+'…');
   relay({id,key:s.key},'watch');
 };
@@ -2550,21 +2648,22 @@ function controller(){
   return strengthAt(time)>0?game.me:null;
 }
 /** The line in the overlay: who moves the machine, else whose turn it is. */
-function whoLine(by,holder,active){
+function whoLine(by,holder,active,guest=false){
   const name=id=>id===game.me?'you':named(id);
-  if(isMember(by))return {text:'🎮 Controlled by '+name(by),busy:true};
+  if(guest)return {text:'🎮 Controlled by a guest',busy:true};
+  if(isMember(by)||outside.has(by))return {text:'🎮 Controlled by '+name(by),busy:true};
   if(!active)return {text:'⏸ Paused',busy:false};
   if(isMember(holder))return {text:holder===game.me?'Your turn':'Turn of '+name(holder),busy:false};
   return {text:'Nobody is controlling',busy:false};
 }
 /** Who is connected to your machine through a private link or invitation right now, or '' when there is nothing to tell. */
 function linked(){
-  const demo=extension.links(),list=[...(demo??[]),...(session&&!session.guest&&session.live?[{id:session.id,pc:session.pc}]:[])];
-  if(!list.length)return demo?'🔗 Nobody connected by link':'';
+  const demo=extension.links(),list=[...(demo??[]),...outsideGuests(),...(session&&!session.guest&&session.live?[{id:session.id,pc:session.pc}]:[])];
+  if(!list.length)return demo||outside.size?'🔗 Nobody connected by link':'';
   return '🔗 Connected: '+list.map(({id,pc})=>named(id)+(pc?.connectionState==='disconnected'?' (connection lost?)':'')).join(', ');
 }
 const ownWho=()=>({...whoLine(controller(),extension.holder()??turn?.id,!!armed),links:linked()});
-const shareWho=s=>s?whoLine(s.by,s.turn?.id,s.active):null;
+const shareWho=s=>s?whoLine(s.by,s.turn?.id,s.active,s.guest):null;
 function portrait(canvas,id){
   const c=canvas.getContext('2d'),S=canvas.width;
   c.clearRect(0,0,S,S);
@@ -2725,7 +2824,7 @@ reactionButtons($('#guestReact'),r=>{if(session?.guest&&session.live&&session.dc
 
 // --- Temporary access, asked for or given
 function grant(id,minutes){
-  if(!sharing||!eligible(id)||id===game.me||![2,5,15,30].includes(minutes))return;
+  if(!sharing||!eligible(id)||id===game.me||!hasOption($('#grantTime'),String(minutes)))return;
   requests.delete(id);grants.set(id,now()+minutes*60000);
   share(nameOf(id)+' has access for '+minutes+' minutes.');
 }
@@ -3005,6 +3104,342 @@ $('#hold').onpointerdown=e=>{
 };
 for(const name of ['pointerup','pointercancel','lostpointercapture'])$('#hold').addEventListener(name,releaseHold);
 window.addEventListener('blur',releaseHold);
+
+// Links for people outside the game. Whoever opens one controls the machine from a browser, within the limits of the owner.
+// A guest page calls through a PeerJS server, which only passes on the offer and the answer. The demo uses the same calls.
+const validOffer=m=>m.payload?.sdp?.type==='offer'&&typeof m.payload.sdp.sdp==='string'&&m.payload.sdp.sdp.length<=20000&&typeof m.src==='string';
+/** Answers a guest page. g gets pc, dc and video. Either open(g) or fail() is called once; drop(g) when an open connection is lost. */
+async function answerCall(line,m,g,{open,drop,receive,fail}){
+  const p=m.payload,pc=g.pc=new RTCPeerConnection(ICE);let settled=false;
+  const failed=()=>{if(settled)return;settled=true;clearTimeout(timer);pc.close();fail();},timer=setTimeout(failed,25000);
+  const lost=()=>settled?drop(g):failed();
+  pc.onconnectionstatechange=()=>{
+    clearTimeout(g.lost);
+    if(pc.connectionState==='failed')lost();
+    if(pc.connectionState==='disconnected')g.lost=setTimeout(lost,10000);
+  };
+  pc.ondatachannel=e=>{
+    if(g.dc)return e.channel.close();
+    g.dc=e.channel;
+    const opened=()=>{if(settled)return pc.close();settled=true;clearTimeout(timer);open(g);};
+    g.dc.onclose=lost;
+    g.dc.onmessage=e=>receive(g,e.data);
+    if(g.dc.readyState==='open')opened();else g.dc.onopen=opened;
+  };
+  try{
+    await pc.setRemoteDescription({type:'offer',sdp:p.sdp.sdp});
+    const video=pc.getTransceivers().find(t=>t.receiver.track.kind==='video');
+    if(video){video.direction='sendonly';g.video=video.sender;}
+    const sdp=await localSdp(pc,'answer');
+    if(line()?.readyState!==1)throw Error();
+    line().send(JSON.stringify({type:'ANSWER',dst:m.src,payload:{sdp:{type:'answer',sdp},type:'data',connectionId:p.connectionId}}));
+  }catch{failed();}
+}
+const guestOpen=g=>g?.dc?.readyState==='open';
+
+const MAX_LINKS=5;
+let outsideLine=null,outsideId='',outsideToken='',outsideRetry=0,outsideBeat=0,outsideCount=0,outsideStream=null,outsideOpening=null,outsideCameraRetry=0;
+const outsideRights=()=>({patterns:$('#linkPatterns').checked,manual:$('#linkManual').checked});
+const outsideGuests=()=>[...outside.values()].map(l=>l.guest).filter(guestOpen);
+for(const id of ['linkPatterns','linkManual'])remember(id,()=>{
+  const rights=outsideRights();
+  // A withdrawn right also ends the motion it started
+  for(const l of outside.values()){
+    if(!rights.patterns&&remotePulses.has(l.id)||!rights.manual&&manualOwner===l.id)remoteStop(l.id);
+    if(l.guest){l.guest.refresh=0;outsideReady(l.guest);}
+  }
+});
+function outsideConnect(){
+  outsideLine?.close();
+  try{
+    const line=outsideLine=peerServer(PEER_SERVER,outsideId,outsideToken,m=>{if(outsideLine===line&&m.type==='OFFER')void outsideCall(m);});
+    line.onclose=()=>{if(outsideLine===line)outsideLine=null;};
+  }catch{outsideLine=null;}
+  outsideRetry=now()+5000;
+}
+$('#makeLink').onclick=async()=>{
+  if(outside.size>=MAX_LINKS)return outsideTell('At most '+MAX_LINKS+' links at the same time. Revoke one first.');
+  outsideId||=crypto.randomUUID();outsideToken||=newKey();
+  // Negative numbers never belong to a player
+  const id=-++outsideCount,key=newKey(),minutes=value('linkTime');
+  outside.set(id,{id,key,name:$('#linkName').value.trim().slice(0,30)||'Guest '+outsideCount,until:minutes?now()+minutes*60000:Infinity,url:GUEST_PAGE+'#3.'+outsideId+'.'+key,guest:null,busy:false});
+  $('#linkName').value='';
+  if(!outsideLine)outsideConnect();
+  outsideList();await outsideCopy(outside.get(id));
+};
+function outsideTell(text){setText($('#linkInfo'),text);}
+async function outsideCopy(l){
+  $('#linkUrl').hidden=false;$('#linkUrl').value=l.url;$('#linkUrl').select();
+  try{await navigator.clipboard.writeText(l.url);outsideTell('Link for '+l.name+' copied. Paste it in a private message.');}
+  catch{outsideTell('Link for '+l.name+': press Ctrl+C or ⌘C to copy it.');}
+}
+async function outsideCall(m){
+  const l=[...outside.values()].find(l=>l.key===m.payload?.metadata?.ticket);
+  // One person at a time; the same link works again after a reload of the page
+  if(!l||l.busy||!validOffer(m)||guestOpen(l.guest)&&l.guest.pc.connectionState==='connected')return;
+  l.busy=true;
+  const g={id:l.id,next:0,refresh:0,external:true,get rights(){return outsideRights();}};
+  await answerCall(()=>outsideLine,m,g,{
+    fail(){l.busy=false;},
+    drop:outsideDrop,receive:outsideReceive,
+    open(){
+      l.busy=false;
+      if(outside.get(l.id)!==l)return g.pc.close();
+      const old=l.guest;l.guest=g;
+      if(old){old.dc?.close();old.pc.close();}
+      seen(l.name+' connected with your link');outsideReady(g);
+      if(outsideStream)g.video?.replaceTrack(outsideStream.getVideoTracks()[0]).catch(()=>{});
+    },
+  });
+}
+function outsideDrop(g){
+  const l=outside.get(g.id);
+  clearTimeout(g.lost);
+  if(l?.guest===g){l.guest=null;remoteStop(g.id,true);seen(l.name+' left');}
+  g.dc?.close();g.pc.close();
+}
+function outsideRevoke(id){
+  const l=outside.get(id);
+  if(!l)return;
+  remoteStop(id);
+  outside.delete(id);
+  const g=l.guest;
+  if(g){clearTimeout(g.lost);g.dc?.close();g.pc.close();}
+  if($('#linkUrl').value===l.url){$('#linkUrl').value='';$('#linkUrl').hidden=true;outsideTell('');}
+  if(!outside.size){const line=outsideLine;outsideLine=null;line?.close();outsideCameraClose();}
+}
+function outsideStop(){for(const id of [...outside.keys()])outsideRevoke(id);}
+function outsideReady(g){
+  if(!guestOpen(g))return;
+  const rights=outsideRights();
+  g.dc.send(JSON.stringify({ready:true,chat:false,control:rights.patterns||rights.manual,camera:!!outsideStream}));
+}
+function outsideReceive(g,raw){
+  if(outside.get(g.id)?.guest!==g||typeof raw!=='string'||raw.length>2000)return;
+  let m;try{m=JSON.parse(raw);}catch{return;}
+  if(!m)return;
+  if(typeof m.react==='string')return reaction(g.id,m.react);
+  guestCommand(g,m);
+}
+async function outsideCameraOpen(){
+  const request=outsideOpening=openVideo();
+  try{
+    const stream=await request;
+    if(outsideOpening!==request||!$('#linkCamera').checked||!outsideGuests().length)return stopTracks(stream);
+    outsideStream=stream;const track=stream.getVideoTracks()[0];
+    track.addEventListener('ended',()=>{if(outsideStream===stream){outsideCameraClose();outsideCameraRetry=now()+5000;}});
+    for(const g of outsideGuests()){g.video?.replaceTrack(track).catch(()=>{});outsideReady(g);}
+  }catch{if(outsideOpening===request){outsideCameraRetry=now()+15000;outsideTell('Camera unavailable. Trying again.');}}
+  finally{if(outsideOpening===request)outsideOpening=null;}
+}
+function outsideCameraClose(){
+  outsideOpening=null;outsideCameraRetry=0;
+  if(!outsideStream)return;
+  stopTracks(outsideStream);outsideStream=null;
+  for(const g of outsideGuests()){g.video?.replaceTrack(null).catch(()=>{});outsideReady(g);}
+}
+// Never remembered: the camera only goes on after a choice in this session
+$('#linkCamera').onchange=()=>{if(!$('#linkCamera').checked)outsideCameraClose();};
+/** Leaving the room keeps the links, but not the camera. */
+function outsideLeaveRoom(){$('#linkCamera').checked=false;outsideCameraClose();}
+function outsideList(){
+  const time=now(),rows=[...outside.values()].map(l=>[l.id,l.name,guestOpen(l.guest)?l.guest.pc.connectionState==='disconnected'?'connection lost?':'connected':'not connected',l.until===Infinity?'until you revoke it':Math.max(1,Math.ceil((l.until-time)/60000))+' min left']);
+  render($('#linkList'),rows,()=>rows.map(([id,name,where,left])=>{
+    const box=document.createElement('div'),row=make('div','',{className:'row'});
+    row.append(make('button','Copy link',{onclick(){const l=outside.get(id);if(l)void outsideCopy(l);}}),make('button','Revoke',{onclick(){outsideRevoke(id);outsideList();}}));
+    box.append(make('p',(where==='connected'?'🟢 ':'⚪ ')+name+' · '+where+' · '+left),row);return box;
+  }));
+}
+function outsideTick(time){
+  outbox.links??=[];
+  const track=takeTrack('links');
+  if(outside.size){
+    for(const l of [...outside.values()])if(l.until<=time)outsideRevoke(l.id);
+    if(outside.size&&!outsideLine&&time>outsideRetry)outsideConnect();
+    if(time-outsideBeat>5000){outsideBeat=time;outsideLine?.beat();}
+    const guests=outsideGuests(),camera=$('#linkCamera').checked&&guests.length&&socket;
+    if(camera&&!outsideStream&&!outsideOpening&&time>=outsideCameraRetry)void outsideCameraOpen();
+    if(!camera&&outsideStream)outsideCameraClose();
+    for(const g of guests){
+      if(track)g.dc.send(JSON.stringify({track}));
+      if(time<g.refresh)continue;
+      g.refresh=time+350;
+      g.dc.send(JSON.stringify({...guestState(g),wait:armed?'':'The owner has paused the machine. Please wait.'}));
+      if(g.told!==patternList){g.told=patternList;g.dc.send(JSON.stringify({patterns:patternList}));}
+    }
+  }
+  if(!$('section').hidden)outsideList();
+}
+
+// Pictures over the game, and picture and sound back from players with the add-on. Everything is off until someone turns on their own device.
+let micStream=null,micOpening=null;
+const openAudio=()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+/** Keeps incoming tracks by kind on a connection c. */
+function takeTracks(c){c.in={};c.pc.ontrack=e=>{c.in[e.track.kind]=e.track;};}
+/** The answering side: the same lines can carry its own picture and sound later. */
+function prepareBack(c){
+  c.tx={};
+  for(const t of c.pc.getTransceivers()){t.direction='sendrecv';c.tx[t.receiver.track.kind]=t.sender;}
+}
+const backAllowed=c=>c===session?!c.external&&$('#back').checked:$('#roomBack').checked;
+/** What a host tells about sound; added to what is told about the camera and chat. */
+const mediaOffer=c=>({mic:!!c.micTrack,back:backAllowed(c)});
+/** What a host tells, received by the player on the other side. */
+function readMedia(c,m){
+  c.mic=m.mic===true;c.back=m.back===true;
+  if(!c.back)closeOut(c);
+}
+/** What a player says about their own picture and sound. */
+function readBack(c,m){if(m&&typeof m==='object')c.remote={camera:m.camera===true,mic:m.mic===true};}
+function tellBack(c){if(guestOpen(c))c.dc.send(JSON.stringify({media:{camera:!!c.out?.camera,mic:!!c.out?.mic}}));}
+function closeOut(c,kinds=['camera','mic']){
+  let changed=false;
+  for(const kind of kinds)if(c.out?.[kind]){
+    stopTracks(c.out[kind]);c.out[kind]=null;changed=true;
+    c.tx?.[kind==='camera'?'video':'audio']?.replaceTrack(null).catch(()=>{});
+  }
+  if(changed)tellBack(c);
+}
+async function toggleOut(c,kind,info){
+  c.out??={};
+  if(c.out[kind])return closeOut(c,[kind]);
+  if(c.opening)return;
+  c.opening=true;info.textContent='';
+  try{
+    const stream=await(kind==='camera'?openVideo():openAudio()),track=stream.getTracks()[0];
+    if(session!==c&&watching!==c||!c.back||!guestOpen(c))return stopTracks(stream);
+    c.out[kind]=stream;
+    track.addEventListener('ended',()=>{if(c.out[kind]===stream)closeOut(c,[kind]);});
+    await c.tx[kind==='camera'?'video':'audio'].replaceTrack(track);tellBack(c);
+  }catch{closeOut(c,[kind]);info.textContent=(kind==='camera'?'Camera':'Microphone')+' unavailable. Does the browser allow it?';}
+  finally{c.opening=false;}
+}
+
+// --- Buttons for the player who watches
+const soundOn=new Set(),sounds=new Map(),hiddenCams=new Set();
+const flipSound=key=>{if(!soundOn.delete(key))soundOn.add(key);mediaTick();};
+const mediaRows=[['roomMedia','room',()=>watching],['guestMedia','guest',()=>session?.guest?session:null]].map(([id,key,conn])=>{
+  const box=$('#'+id),info=make('p','',{className:'mediaInfo'}),row=make('div','',{className:'row'});
+  const sound=make('button','',{onclick:()=>flipSound(key)}),camera=make('button','',{onclick(){const c=conn();if(c)void toggleOut(c,'camera',info);}}),mic=make('button','',{onclick(){const c=conn();if(c)void toggleOut(c,'mic',info);}});
+  sound.dataset.media='sound';camera.dataset.media='camera';mic.dataset.media='mic';
+  row.append(sound,camera,mic);box.append(row,info);
+  return ()=>{
+    const c=conn(),on=guestOpen(c);
+    box.hidden=!on||!c.mic&&!c.back;
+    if(box.hidden){info.textContent='';return;}
+    sound.hidden=!c.mic;camera.hidden=mic.hidden=!c.back;
+    setText(sound,soundOn.has(key)?'🔊 Sound on':'🔇 Sound off');setText(camera,c.out?.camera?'📷 Stop my camera':'📷 My camera');setText(mic,c.out?.mic?'🎤 Mute me':'🎤 My microphone');
+    for(const [b,v] of [[sound,soundOn.has(key)],[camera,!!c.out?.camera],[mic,!!c.out?.mic]])b.setAttribute('aria-pressed',String(v));
+  };
+});
+
+// --- Pictures over the game
+const CAMS='bcossm.v5.cams',cams=new Map(),savedCams=storedJson(CAMS);
+const camPlaces=savedCams&&typeof savedCams==='object'&&!Array.isArray(savedCams)?savedCams:{};
+remember('camFloat',()=>{hiddenCams.clear();mediaTick();});
+$('#camsBack').onclick=()=>{hiddenCams.clear();$('#camFloat').checked=true;$('#camFloat').onchange();};
+function cameras(){
+  const list=[],float=$('#camFloat').checked,add=(key,name,video,audio)=>{if(video||audio)list.push({key,name,video:video||null,audio:audio||null});};
+  const s=session,w=watching;
+  if(float&&guestOpen(w)&&w.told)add('room',named(w.id),w.camera!==false&&w.in?.video,w.mic&&w.in?.audio);
+  if(float&&s?.guest&&s.live&&guestOpen(s))add('guest',named(s.id),s.shown&&s.in?.video,s.mic&&s.in?.audio);
+  // Whoever sends something back has no other place to be seen
+  const incoming=c=>{if(c.remote&&backAllowed(c)&&guestOpen(c))add('from'+c.id,named(c.id),c.remote.camera&&c.in?.video,c.remote.mic&&c.in?.audio);};
+  if(s&&!s.guest&&s.live)incoming(s);
+  if(sharing)for(const v of viewers.values())incoming(v);
+  const own=w?.out?.camera??(s?.guest?s.out?.camera:null)??(float?roomStream??(s&&!s.guest?s.stream:null):null);
+  if(own)add('self','You',own.getVideoTracks()[0],null);
+  return list;
+}
+function makeCam(key,order){
+  const box=make('div','',{className:'cam'}),video=document.createElement('video'),bar=document.createElement('header'),name=make('span',''),still=make('p','Sound only');
+  const small=make('button','−',{title:'Smaller'}),large=make('button','+',{title:'Larger'}),sound=make('button',''),hide=make('button','×',{title:'Hide this picture'});
+  for(const b of [small,large,hide])b.setAttribute('aria-label',b.title);
+  video.muted=video.autoplay=video.playsInline=true;
+  bar.append(name,sound,small,large,hide);box.append(video,still,bar);box.dataset.cam=key;
+  // Players who send something share the places of the first, second, third
+  const kind=key.startsWith('from')?'from'+[...cams.keys()].filter(k=>k.startsWith('from')).length:key,old=camPlaces[kind],at={
+    x:Number.isFinite(old?.x)?old.x:12+(order%4)*24,y:Number.isFinite(old?.y)?old.y:12+order*230,w:Number.isFinite(old?.w)?old.w:key==='self'?160:280};
+  const place=()=>{
+    at.w=Math.min(Math.max(120,at.w),innerWidth);box.style.width=at.w+'px';
+    const h=box.offsetHeight||at.w*.75;
+    box.style.left=Math.max(0,Math.min(at.x,innerWidth-at.w))+'px';box.style.top=Math.max(0,Math.min(at.y,innerHeight-h))+'px';
+  };
+  const save=()=>{at.x=parseFloat(box.style.left);at.y=parseFloat(box.style.top);camPlaces[kind]={...at};store(CAMS,JSON.stringify(camPlaces));};
+  const size=f=>()=>{at.w=Math.round(at.w*f);place();save();};
+  small.onclick=size(1/1.2);large.onclick=size(1.2);
+  sound.onclick=()=>flipSound(key);
+  hide.onclick=()=>{hiddenCams.add(key);soundOn.delete(key);mediaTick();};
+  box.onpointerdown=e=>{
+    if(e.target.closest('button'))return;
+    e.preventDefault();box.setPointerCapture(e.pointerId);
+    const dx=e.clientX-box.offsetLeft,dy=e.clientY-box.offsetTop;
+    box.onpointermove=m=>{at.x=m.clientX-dx;at.y=m.clientY-dy;place();};
+    box.onlostpointercapture=box.onpointerup=()=>{box.onpointermove=box.onpointerup=box.onlostpointercapture=null;save();};
+  };
+  const observer=new ResizeObserver(place);observer.observe(box);window.addEventListener('resize',place);
+  $('#cams').append(box);place();
+  let shown=null;
+  return {
+    show(c){
+      setText(name,c.name);
+      if(shown!==c.video){shown=c.video;video.srcObject=c.video?new MediaStream([c.video]):null;if(c.video)video.play().catch(()=>{});}
+      video.hidden=!c.video;still.hidden=!!c.video;sound.hidden=!c.audio;
+      const on=soundOn.has(key);setText(sound,on?'🔊':'🔇');sound.title=on?'Turn sound off':'Turn sound on';sound.setAttribute('aria-label',sound.title);
+    },
+    remove(){observer.disconnect();window.removeEventListener('resize',place);video.srcObject=null;box.remove();},
+  };
+}
+function playSounds(){
+  const s=session,w=watching,list=new Map(cameras().filter(c=>c.audio).map(c=>[c.key,c.audio]));
+  // Also without a picture over the game
+  if(guestOpen(w)&&w.mic&&w.in?.audio)list.set('room',w.in.audio);
+  if(s?.guest&&guestOpen(s)&&s.mic&&s.in?.audio)list.set('guest',s.in.audio);
+  for(const key of soundOn)if(!list.has(key))soundOn.delete(key);
+  for(const [key,el] of sounds)if(!soundOn.has(key)){el.srcObject=null;sounds.delete(key);}
+  for(const key of soundOn){
+    const track=list.get(key),el=sounds.get(key);
+    if(el?.track===track)continue;
+    const next=el??new Audio();next.track=track;next.srcObject=new MediaStream([track]);sounds.set(key,next);
+    next.play().catch(()=>{soundOn.delete(key);});
+  }
+}
+
+// --- The microphone of a host: opened once for everyone, closed when nobody hears it
+async function openMic(){
+  const request=micOpening=openAudio();
+  try{
+    const stream=await request;
+    if(micOpening!==request)return stopTracks(stream);
+    micStream=stream;
+    stream.getAudioTracks()[0].addEventListener('ended',()=>{if(micStream===stream){closeMic();$('#mic').checked=$('#roomMic').checked=false;}});
+  }catch{if(micOpening===request){$('#mic').checked=$('#roomMic').checked=false;share('Microphone unavailable.');}}
+  finally{if(micOpening===request)micOpening=null;}
+}
+function closeMic(){micOpening=null;if(micStream){stopTracks(micStream);micStream=null;}}
+function mediaTick(){
+  const s=session,hosted=[];
+  if(s&&!s.guest&&!s.external&&s.live&&guestOpen(s))hosted.push([s,$('#mic').checked,()=>tellRights(s)]);
+  if(sharing)for(const [id,v] of viewers)if(guestOpen(v)&&allowed(id))hosted.push([v,$('#roomMic').checked,()=>tellViewer(v)]);
+  const wanted=hosted.some(([,on])=>on);
+  if(wanted&&!micStream&&!micOpening)void openMic();
+  if(!wanted)closeMic();
+  for(const [c,on,tell] of hosted){
+    const track=on&&micStream?micStream.getAudioTracks()[0]:null,offer=!!track+'|'+backAllowed(c);
+    if((c.micTrack??null)!==track){c.micTrack=track;c.audio?.replaceTrack(track).catch(()=>{});}
+    if(c.offered!==offer){c.offered=offer;tell();}
+  }
+  for(const row of mediaRows)row();
+  playSounds();
+  const list=cameras();
+  for(const key of hiddenCams)if(!list.some(c=>c.key===key))hiddenCams.delete(key);
+  const visible=list.filter(c=>!hiddenCams.has(c.key));
+  for(const [key,cam] of cams)if(!visible.some(c=>c.key===key)){cam.remove();cams.delete(key);}
+  visible.forEach((c,i)=>{if(!cams.has(c.key))cams.set(c.key,makeCam(c.key,i));cams.get(c.key).show(c);});
+  $('#camsBack').hidden=!hiddenCams.size;
+}
+/** For the button of the add-on: nobody should forget that a device is on. */
+const onAir=()=>((session?.stream||roomStream||outsideStream||session?.out?.camera||watching?.out?.camera)?'● CAM · ':'')+(micStream||session?.out?.mic||watching?.out?.mic?'● MIC · ':'');
 
 // Also in the wardrobe, a profile, the room settings or preferences: the game keeps the room data until you leave
 const inside=()=>ServerSocket?.connected&&CurrentScreen!=='Relog'&&ChatRoomData&&Player?.MemberNumber;

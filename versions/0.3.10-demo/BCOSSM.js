@@ -419,6 +419,23 @@ const SENSATION={
   "Half'n'Half":['emphasis on the way out','emphasis on the way in'],'Teasing Pounding':['emphasis on the way out','emphasis on the way in'],
   'Knot':['knot near the entrance','knot at the deepest point'],'Simple Stroke':null,
 };
+const between=(x,min,max)=>min+(max-min)*(x/100+1)/2,stepsOf=(min,max)=>x=>Math.max(1,Math.floor(between(x,min,max)+1e-9))+' steps';
+const ratio=x=>x>0?'+'+x+'% · in faster':x<0?x+'% · out faster':'0% · even',IN_STEPS=['Steps',stepsOf(2,22)],RATIO=['In/out speed ratio',ratio];
+/** The name and value of Sensation for each pattern, the same as on ossm.local. */
+const FEEL={
+  'Deeper':IN_STEPS,'Insist':IN_STEPS,'Push':IN_STEPS,'Pull':IN_STEPS,'Jackhammer':IN_STEPS,'Hammerjack':IN_STEPS,'Stutter':['Steps & vibration',stepsOf(5,25)],
+  "Half'n'Half":RATIO,'Teasing Pounding':RATIO,'Humanize':['Variation',x=>'up to '+Math.floor(between(x,5,40)+1e-9)+'%'],
+  'Knot':['Knot position',x=>Math.round(between(x,10,90))+'%'],'Robo Stroke':['Smooth ↔ robotic',x=>Math.round(between(x,0,100))+'%'],
+  "Stop'n'Go":['Pause length',x=>(Math.floor(between(x,100,10000)+1e-9)/1000).toFixed(1)+' s'],'Simple Stroke':['Sensation (no effect)',()=>'–'],
+};
+/** Writes what a sensation slider does for this pattern in the label before it and the output after it. */
+function showFeel(input,name=input.pattern){
+  input.pattern=name;
+  const [label,text]=FEEL[name]??['Sensation',String],value=text(Number(input.value));
+  setText(input.previousElementSibling,label);setText(input.nextElementSibling,value);
+  input.classList.toggle('inert',SENSATION[name]===null);
+  if(input.getAttribute('aria-valuetext')!==value){input.setAttribute('aria-label',label);input.setAttribute('aria-valuetext',value);}
+}
 function sensationText(name,text=''){
   const ends=SENSATION[name];
   return [text,ends===null?'Sensation has no effect on this pattern.':ends?'Sensation: '+ends[0]+' ← → '+ends[1]+'.':''].filter(Boolean).join(' ');
@@ -501,7 +518,10 @@ function previewer(el){
     place(0);
   }};
 }
-/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves. */
+// A manual position is kept while it is held and this long after letting go; then whatever was playing goes on
+const HOLD_MS=3000,HOLD_BEAT=700;
+/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves,
+    regularly while it is held still, and once more when it is let go. */
 function stick(el){
   el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
   const LEFT=122,LENGTH=172,x=v=>LEFT+LENGTH*v/100;
@@ -520,8 +540,11 @@ ${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width
   };
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
   const at=e=>{const r=el.firstElementChild.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-LEFT)/LENGTH*100;el.oninput?.();};
-  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
-  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
+  let beat=0;
+  /** Lets go without telling anyone, for example when the permission ends. */
+  el.release=()=>{el.onpointermove=null;clearInterval(beat);beat=0;};
+  el.onpointerdown=e=>{el.release();el.setPointerCapture(e.pointerId);el.onpointermove=at;beat=setInterval(()=>el.oninput?.(),HOLD_BEAT);at(e);};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{if(!beat)return;el.release();el.oninput?.();};
   el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
   draw();
 }
@@ -628,7 +651,7 @@ function longSdp(text,offer=null){
 }
 
 function connectMachine({url,key,code},take,tell,onClose){
-    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null,patterns=[],current=null,manual=0,canMove=false,pace=0,feel=0,velocity=0,velocityAt=0;
+    let ws,crypto,auth=false,machine,seen=0,pattern,deadline=0,speed=0,limits,started=false,none,home=0,homing=false,rail=null,patterns=[],current=null,manual=0,aimed=0,canMove=false,pace=0,feel=0,velocity=0,velocityAt=0;
     // What the machine really does: its safety limits (fractions of the rail) and the pattern state it reports
     let target=null;
     let safety={depth:1,stroke:1,speed:1},reported=null;
@@ -646,6 +669,8 @@ function connectMachine({url,key,code},take,tell,onClose){
       // Firmware pause can finish the last target. An explicit cancellation must abort it.
       stopping=true;halt();tell({manualAborted:true});
     }
+    // Holding a position that was reached: nothing is left to finish, so a pause is enough and the calibration stays
+    const holding=()=>manual&&machine?.moving===false&&seen-aimed>400;
     /** retry: the connection was lost, without anyone asking for it. */
     function finish(error,busy=false,retry=false){
       if(closed)return;
@@ -684,9 +709,9 @@ function connectMachine({url,key,code},take,tell,onClose){
           if(!auth)return finish('Control not established.');
           stopping=true;halt();return;
         }
-        if(manual&&(m.type==='cancel'||m.type==='disarm'))return stopManual();
+        if(manual&&!holding()&&(m.type==='cancel'||m.type==='disarm'))return stopManual();
         if(m.type==='cancel'){
-          if(auth&&deadline&&speed)send({type:'pause'});
+          if(auth&&deadline&&(speed||manual))send({type:'pause'});
           clearMotion();return;
         }
         if(m.type==='disarm'){
@@ -718,7 +743,7 @@ function connectMachine({url,key,code},take,tell,onClose){
           // Manual velocity is sampled when the target is submitted.
           if(retarget){
             target=Math.max((m.depth-m.stroke)/100,Math.min(m.depth/100,target));
-            send({type:'move',position:target});manual=now;
+            send({type:'move',position:target});manual=aimed=now;
           }
           return;
         }
@@ -728,15 +753,16 @@ function connectMachine({url,key,code},take,tell,onClose){
           if(!manual&&!speed&&!ready())return;
           if(!manual||m.speed!==pace)send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:0});
           const shallow=(limits.depth-limits.stroke)/100;
-          target=Math.round((shallow+m.position*limits.stroke/100)*1000)/1000;
-          send({type:'move',position:target});
+          const to=Math.round((shallow+m.position*limits.stroke/100)*1000)/1000;
+          // The same position again only means that it is still held
+          if(!manual||to!==target||m.speed!==pace){target=to;send({type:'move',position:target});aimed=now;}
           manual=now;pace=m.speed;speed=0;started=false;current=null;return true;
         }
         if(m.type!=='tick'||!deadline)return;
         if(now>=deadline||!Number.isInteger(m.speed)||m.speed<0||m.speed>limits.max)return finish('Invalid speed');
         const want=Number.isInteger(m.pattern)&&patterns.some(p=>p.idx===m.pattern)?m.pattern:pattern;
-        // Manual moves hold their position for a moment before a pause
-        if(manual&&!m.speed&&(now-manual<1500||seen<manual||machine?.moving!==false))return;
+        // Manual moves hold their position for a while before a pause
+        if(manual&&!m.speed&&(now-manual<HOLD_MS||seen<manual||machine?.moving!==false))return;
         const sense=Number.isInteger(m.sensation)&&Math.abs(m.sensation)<=100?m.sensation:0;
         if(speed===m.speed&&(!m.speed||want===current&&sense===feel)&&!manual)return;
         if(!m.speed){send({type:'pause'});if(manual)tell({manualDone:true});clearMotion();}
@@ -830,7 +856,7 @@ header,footer,nav{display:flex;align-items:center;gap:6px}
 header{justify-content:space-between}
 #label{margin:0;font-weight:600;overflow-wrap:anywhere;min-width:0}
 nav{pointer-events:auto;gap:4px}
-#controlledBy{margin:2px 0;font-size:14px;font-weight:600;color:#aebcd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#controlledBy.busy{color:#86f5da}
+#controlledBy{margin:2px 0;font-size:14px;font-weight:600;color:#aebcd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#controlledBy.busy{color:#86f5da}#links{margin:2px 0;color:#c3d0e4;overflow-wrap:anywhere}
 svg{width:100%;height:auto;display:block}
 footer{justify-content:space-between;color:#ddd2ff;font-variant-numeric:tabular-nums;flex-wrap:wrap}
 #position{color:#86f5da;font-size:14px}
@@ -845,7 +871,7 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
 [hidden]{display:none!important}
 </style>
 <header><p id="label"></p><nav><button id="grip" title="Drag to move" aria-label="Move overlay">✥</button><button id="hide" title="Hide overlay" aria-label="Hide overlay">×</button><button id="more" title="Show or hide compact controls" aria-label="Compact controls">▤</button></nav></header>
-<p id="controlledBy" hidden></p>
+<p id="controlledBy" hidden></p><p id="links" hidden></p>
 <svg viewBox="0 0 1000 200" aria-hidden="true">
 <defs>
 <linearGradient id="rod" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f8"/><stop offset=".5" stop-color="#a9a9b5"/><stop offset="1" stop-color="#6d6d78"/></linearGradient>
@@ -931,6 +957,7 @@ button:focus-visible{outline:2px solid #80e7cf}button{all:unset;cursor:pointer;b
     if(hidden)return false;
     setText($('label'),label);
     $('controlledBy').hidden=!who;setText($('controlledBy'),who?.text??'');$('controlledBy').classList.toggle('busy',!!who?.busy);
+    $('links').hidden=!who?.links;setText($('links'),who?.links??'');
     // A machine standing still costs nothing to draw
     const slim=!$('meter').hidden,now=[p,lo,hi,slim].join();
     if(now===drawn)return true;
@@ -1063,6 +1090,7 @@ section.page{max-width:none;border-radius:14px;margin:0;font-size:15px}
 #pages .row>*{min-width:0}
 #pages label>input:not([type=checkbox]){max-width:60%}
 #pages output{flex:none;white-space:nowrap;width:50px}
+#pages .feel{flex-wrap:wrap}#pages .feel input{order:1;width:100%;max-width:none!important}#pages .feel output{width:auto}.inert{opacity:.4}
 #state{background:#182736;padding:8px 14px;margin:0 -14px 10px;font-size:13px}
 #ownStop,#hostStop,#pause{background:#563144;color:#ffbec7}
 #pages #note,#pages #share{font-size:13px}
@@ -1086,7 +1114,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 <label>Speed<input id="hostPower" type="range" min="1" max="100" value="25"><output>25%</output></label>
 <label>Pattern<select id="hostPattern"></select></label>
 <div id="hostFine"><button id="hostSurprise">🎲 Surprise me</button><small id="hostPatternInfo" class="info"></small><div id="hostPreview" class="preview"></div>
-<label>Sensation<input id="hostSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
+<label class="feel"><span>Sensation</span><input id="hostSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
 <div class="row"><button id="hostPlay" class="primary">Start pattern</button><button id="hostStop">Stop motion</button></div>
 <div class="spot"><b>Manual position</b><div id="hostSpot" class="stick"></div></div><p id="hostInfo"></p>
 <div id="hostReact" class="react"></div>
@@ -1102,7 +1130,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 <div id="remote" hidden><label>Speed<input id="power" type="range" min="1" max="100" value="25"><output>25%</output></label>
 <label>Pattern<select id="guestPattern"></select></label>
 <div id="guestFine"><button id="guestSurprise">🎲 Surprise me</button><small id="guestPatternInfo" class="info"></small><div id="guestPreview" class="preview"></div>
-<label>Sensation<input id="guestSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
+<label class="feel"><span>Sensation</span><input id="guestSensation" type="range" min="-100" max="100" value="0"><output>0</output></label></div>
 <div class="row"><button id="guestPlay" class="primary">Start pattern</button><button id="pause">Stop motion</button></div>
 <div class="spot"><b>Manual position</b><div id="guestSpot" class="stick"></div></div>
 <button id="hold">Hold to move</button></div>
@@ -1121,18 +1149,18 @@ section:not(.classic) #sharing{border:0;padding:0}
 <div data-pages="controls offline" class="row"><button id="take" hidden>Take over</button><button id="home" hidden>Calibrate</button></div>
 <p id="note" role="status"></p><small id="lastStop" hidden></small>
 <div id="own" hidden><div data-pages="controls" class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
-<div data-pages="controls" id="ownDrive"><p id="ownWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="ownMotion" class="motion"></p></div><p data-pages="controls" id="seen">No game action detected yet.</p>
+<div data-pages="controls" id="ownDrive"><p id="ownWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="linked" hidden></p><p id="ownMotion" class="motion"></p></div><p data-pages="controls" id="seen">No game action detected yet.</p>
 <p id="selectedPattern" data-pages="controls" class="tabOnly"></p><label data-pages="patterns">Pattern<select id="pattern"><option value="">Simple Stroke</option></select></label>
 <div data-pages="patterns" class="row"><button id="star" aria-pressed="false">☆ Favorite</button><button id="surprise">🎲 Surprise me</button></div>
 <small data-pages="patterns" id="patternInfo" class="info"></small><div data-pages="patterns" id="patternPreview" class="preview"></div>
-<label data-pages="patterns">Sensation<input id="sensation" type="range" min="-100" max="100" value="0"><output>0</output></label>
+<label data-pages="patterns" class="feel"><span>Sensation</span><input id="sensation" type="range" min="-100" max="100" value="0"><output>0</output></label>
 <label data-pages="controls">Depth<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
 <label data-pages="controls">Stroke length<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
 <label data-pages="controls">Max speed<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
 <label data-pages="controls">Duration<input id="duration" type="range" min="1" max="10" value="2"><output></output></label>
 <label data-pages="controls">Stay active for<select id="minutes"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="0">Until I stop it</option></select></label>
 <div data-pages="controls patterns" class="row"><button id="ownPlay" class="primary">Start pattern</button><button id="ownStop">Stop motion</button></div>
-<div data-pages="controls" class="spot"><b>Manual position</b><div id="ownSpot" class="stick"></div><small>Drag the tip. 0% and 100% are the ends of your own stroke. Moves at your maximum speed and replaces the pattern.</small></div>
+<div data-pages="controls" class="spot"><b>Manual position</b><div id="ownSpot" class="stick"></div><small>Drag the tip. 0% and 100% are the ends of your own stroke. Moves at your maximum speed. The position stays while you hold it; 3 seconds after you let go, the pattern goes on.</small></div>
 <button data-pages="controls" id="try">Test movement for 1 second</button>
 <details data-pages="patterns" id="profiles" hidden><summary>Saved profiles</summary><select id="profile" aria-label="Profile"></select>
 <div class="row"><button id="loadProfile">Load</button><button id="deleteProfile">Delete</button></div>
@@ -1197,7 +1225,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 <nav><button id="open" aria-expanded="false"><img src="${ICON}" alt=""><span>OSSM</span></button><button id="stop">STOP</button></nav><div id="toasts" role="status" aria-live="polite"></div>`;
 const $=q=>ui.querySelector(q), modes=new Set(), now=()=>performance.now();
 // What a variant of the add-on may add; see demo.js
-const extension={allowed:()=>false,pages:list=>list,tick(){},stop(){},holder:()=>undefined};
+const extension={allowed:()=>false,pages:list=>list,tick(){},stop(){},holder:()=>undefined,links:()=>null};
 let openVideo=()=>navigator.mediaDevices.getUserMedia({video:true,audio:false});
 let socket,drive,armed=0,previous,pulses={},session,scope='',partner,wasAway=false;
 /** A checkbox that stays the way the player left it. */
@@ -1307,10 +1335,10 @@ window.addEventListener('keydown',e=>{
 // Your own machine goes on in a hidden tab. Commands to someone else's machine end: you no longer see what you do.
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)return;
-  if(hostPlaying)cancelHost();
-  // A manual move ends by itself; cancelling it would switch off the whole machine
-  hostTarget=null;hostMove.cancel();
-  const playing=guestPlaying;cancelGuest();
+  if(hostPlaying&&now()>=hostQuiet)cancelHost();
+  // A manual move ends by itself; cancelling it could switch off the whole machine
+  hostTarget=null;hostPlaying=false;hostMove.cancel();$('#hostSpot').release();
+  const playing=guestPlaying&&now()>=guestQuiet;cancelGuest();
   if(playing)guestSend({stop:true});
 });
 window.addEventListener('pagehide',()=>{stop();socket?.close();});
@@ -1330,7 +1358,7 @@ for(const b of modeButtons){
   };
 }
 for(const input of ui.querySelectorAll('main [type=range],#shared [type=range],#viewer [type=range]')){
-  if(/sensation$/i.test(input.id)){input.oninput=()=>{input.nextElementSibling.textContent=input.value;input.onsensation?.();};continue;}
+  if(/sensation$/i.test(input.id)){input.oninput=()=>{showFeel(input);input.onsensation?.();};continue;}
   if(['power','hostPower'].includes(input.id)){input.oninput=()=>input.nextElementSibling.textContent=input.value+'%';continue;}
   const show=()=>input.nextElementSibling.textContent=input.value+(input.id==='duration'?' s':'%');
   show();input.oninput=()=>{
@@ -1372,13 +1400,13 @@ function picking(el,reported){
 function showSensation(id,v){
   const input=$('#'+id);
   if(!Number.isInteger(v)||Math.abs(v)>100||picking(input,v)||input.value===String(v))return;
-  input.value=String(v);input.nextElementSibling.textContent=input.value;
+  input.value=String(v);showFeel(input);
 }
 const previews={pattern:previewer($('#patternPreview')),hostPattern:previewer($('#hostPreview')),guestPattern:previewer($('#guestPreview'))};
 /** Explanation and preview under a pattern list. */
 function explain(list,info,slider){
   const p=$('#'+list).patterns?.get($('#'+list).value)??{name:'Simple Stroke',text:''},text=sensationText(p.name,p.text);
-  setText($('#'+info),text);
+  setText($('#'+info),text);showFeel($('#'+slider),p.name);
   previews[list].show(p.name,value(slider)/100);
 }
 function choosePattern(idx){
@@ -1409,8 +1437,10 @@ const chosenPattern=()=>Number.isInteger(Number($('#pattern').value))&&$('#patte
 const remotePulses=new Map();
 let special=null,manualOwner=null,manualUntil=0,activation=0,activatedAt=0;
 function resetRemote(){
-  ownPlaying=false;manualOwner=null;manualUntil=0;remotePulses.clear();nextMove.clear();
+  ownPlaying=false;manualOwner=null;manualUntil=0;remotePulses.clear();nextMove.clear();$('#ownSpot').release();
 }
+/** A new choice of the player who set a manual position ends the wait after it. */
+function endManual(id){if(manualOwner===id){manualOwner=null;manualUntil=0;}}
 function remotePulse(id,kind,factor,ms,mode){
   if(armed<=now())return;
   remotePulses.set(id,{kind,factor,mode,end:now()+ms});
@@ -1424,18 +1454,21 @@ function strengthAt(time){
 }
 function manualMove(position,power,who){
   if(armed<=now()||!socket||!canManual||!Number.isFinite(position)||position<0||position>1||!Number.isInteger(power)||power<1||power>100)return;
+  // Whoever holds the position keeps it until it is let go; only the owner goes before
+  if(who!==game.me&&manualOwner!==null&&manualOwner!==who&&now()<manualUntil)return;
   if(value('speed')<2){remoteStop(who);return seen('Manual movement requires a maximum speed of at least 2%.');}
-  // A manual position replaces the owner's own pattern too: it must not resume by itself
-  ownPlaying=false;remotePulses.delete(game.me);remotePulses.delete(who);
+  // What was playing waits; see strengthAt
+  remotePulses.delete(who);
   const accepted=transmit({type:'move',position,speed:Math.max(2,Math.round(power/100*value('speed')))});
   if(!accepted){
     if(manualOwner===null&&!strengthAt(now()))transmit({type:'cancel'});
     return seen('Manual command skipped. Wait for standstill and try again.');
   }
-  manualOwner=who;manualUntil=now()+1500;
-  seen('Manual control by '+(who===game.me?'you':'#'+who)+' · '+Math.round(position*100)+'%');
+  manualOwner=who;manualUntil=now()+HOLD_MS;
+  seen('Manual control by '+(who===game.me?'you':named(who))+' · '+Math.round(position*100)+'%');
 }
-function remoteStop(id){
+/** gently: someone else's turn or a guest who left. A manual move then ends by itself, because cancelling it halfway switches off the machine. */
+function remoteStop(id,gently=false){
   if(id===game.me)ownPlaying=false;
   const hadPulse=remotePulses.delete(id),manual=manualOwner===id;
   nextMove.delete(id);
@@ -1443,7 +1476,7 @@ function remoteStop(id){
   if(manual){manualOwner=null;manualUntil=0;}
   // Explicit cancellation must not wait for the manual hold or the next 150 ms tick.
   const other=manualOwner!==null||strengthAt(now())>0;
-  if(manual||!other)transmit({type:'cancel'});
+  if(manual?!gently:!other)transmit({type:'cancel'});
   seen((id===game.me?'Your commands':'Commands from #'+id)+' cancelled.'+(other&&armed?' Another motion source remains active.':''));
 }
 function endSharing(){
@@ -1553,7 +1586,8 @@ function remoteMove(id,m){
     if(Number.isInteger(m.pattern)&&String(m.pattern)!==$('#pattern').value)remotePattern(id,m.pattern);
     if(remotePulses.get(id)?.factor!==m.power/100)seen(named(id)+' plays at '+m.power+'%'+(armed?' · moving':' · click Activate first'));
     if(id!==game.me){ownPlaying=false;remotePulses.delete(game.me);}
-    manualOwner=null;manualUntil=0;remotePulse(id,'play',m.power/100,4500);return;
+    // Someone else's position is not taken over by a pattern
+    endManual(id);remotePulse(id,'play',m.power/100,4500);return;
   }
   if(Number.isInteger(m.pattern))return remotePattern(id,m.pattern);
   if(Number.isInteger(m.sensation))return remoteSensation(id,m.sensation);
@@ -1562,12 +1596,12 @@ function remoteMove(id,m){
   if(now()<(nextMove.get(id)??0))return;
   nextMove.set(id,now()+400);
   seen('Remote control by #'+id+(m.mode?' → '+MODES[m.mode]:'')+(armed?' · moving':' · click Activate first'));
-  remotePulse(id,'pulse',m.power/100,m.mode?value('duration')*1000:1000,m.mode);
+  endManual(id);remotePulse(id,'pulse',m.power/100,m.mode?value('duration')*1000:1000,m.mode);
 }
 function newTurn(id,length=0){
   // The one whose turn ended stops moving the machine
-  if(turn)remoteStop(turn.id);
-  if(id!==null){for(const other of others())if(other!==id)remoteStop(other);leaveQueue(id);}
+  if(turn)remoteStop(turn.id,true);
+  if(id!==null){for(const other of others())if(other!==id)remoteStop(other,true);leaveQueue(id);}
   turn=id===null?null:{id,ends:now()+length,wall:Date.now()+length};
   if(turn)seen('Turn of '+nameOf(id)+' · '+length/1000+' s');
 }
@@ -1625,7 +1659,8 @@ function showShares(){
   showSocial(s,left);
 }
 // Pin every delayed send and keepalive to the player, share and activation that started it.
-let hostTarget=null,hostPlaying=false,hostAlive=0;
+// Quiet: until then a held position goes before the pattern
+let hostTarget=null,hostPlaying=false,hostAlive=0,hostQuiet=0,guestQuiet=0;
 let guestPlaying=false,guestAlive=0;
 function matchesHost(target){
   const s=shares.get(target.id);
@@ -1647,13 +1682,13 @@ function command(target,body){
 }
 function cancelHost(){
   const target=hostTarget;
-  hostTarget=null;hostPlaying=false;hostMove.cancel();
-  $('#hostSpot').onpointermove=null;
+  hostTarget=null;hostPlaying=false;hostQuiet=0;hostMove.cancel();
+  $('#hostSpot').release();
   if(target)relay(target,'cmd',JSON.stringify({stop:true,activation:target.activation}));
 }
 function cancelGuest(){
-  guestPlaying=false;guestMove.cancel();
-  $('#guestSpot').onpointermove=null;releaseHold();
+  guestPlaying=false;guestQuiet=0;guestMove.cancel();
+  $('#guestSpot').release();releaseHold();
 }
 $('#hosts').onchange=()=>{cancelHost();showShares();};
 $('#overlay').checked=overlay.enabled;
@@ -1688,14 +1723,14 @@ function guestPlay(){
 }
 $('#hostPlay').onclick=()=>{
   if(!selectHost())return;
-  hostMove.cancel();hostPlaying=true;hostPlay();
+  hostMove.cancel();hostQuiet=0;hostPlaying=true;hostPlay();
 };
 $('#guestPlay').onclick=()=>{
   if(!session?.active)return;
   cancelGuest();guestPlaying=true;guestPlay();
 };
-$('#hostPower').addEventListener('change',()=>{if(hostPlaying)hostPlay();});
-$('#power').addEventListener('change',()=>{if(guestPlaying)guestPlay();});
+$('#hostPower').addEventListener('change',()=>{if(hostPlaying&&now()>=hostQuiet)hostPlay();});
+$('#power').addEventListener('change',()=>{if(guestPlaying&&now()>=guestQuiet)guestPlay();});
 for(const id of ['hostPattern','guestPattern'])$('#'+id).addEventListener('change',()=>pick($('#'+id)));
 $('#hostSurprise').onclick=()=>{
   const s=chosenShare();
@@ -1718,7 +1753,7 @@ sensationSender('hostSensation',300,selectHost,(target,sensation)=>command(targe
 sensationSender('guestSensation',120,()=>session?.active&&session,(s,sensation)=>{if(session===s)guestSend({sensation,stamp:s.stamp});});
 $('#ownPlay').onclick=()=>{
   if(!armed)return note('Click Activate first.');
-  if(manualOwner!==null){manualOwner=null;manualUntil=0;}
+  manualOwner=null;manualUntil=0;
   ownPlaying=true;remotePulse(game.me,'play',1,600);seen('Your pattern is playing.');
 };
 $('#ownStop').onclick=()=>remoteStop(game.me);
@@ -1818,21 +1853,21 @@ $('#head').onpointerdown=e=>{
 $('#head').ondblclick=e=>{if(!e.target.closest('button')){view.x=view.y=null;view.scale=1;placePanel(true);}};
 const zoomBy=d=>()=>{view.scale=Math.round(Math.min(1.6,Math.max(.7,view.scale+d))*10)/10;placePanel(true);};
 $('#smaller').onclick=zoomBy(-.1);$('#larger').onclick=zoomBy(.1);
-$('#hostPattern').onchange=()=>hostPlaying?hostPlay():command(selectHost(),{pattern:Number($('#hostPattern').value)});
+$('#hostPattern').onchange=()=>hostPlaying&&now()>=hostQuiet?hostPlay():command(selectHost(),{pattern:Number($('#hostPattern').value)});
 // Over the game server: at most four moves a second, plus the last one
 const hostMove=paced(250,(target,v)=>command(target,{move:v/100,power:value('hostPower')}));
 $('#hostSpot').oninput=()=>{
   const target=selectHost();
   if(!target)return;
-  hostPlaying=false;hostMove(target,value('hostSpot'));
+  hostQuiet=now()+HOLD_MS;hostMove(target,value('hostSpot'));
 };
-$('#guestPattern').onchange=()=>guestPlaying?guestPlay():guestSend({pattern:Number($('#guestPattern').value),stamp:session?.stamp});
+$('#guestPattern').onchange=()=>guestPlaying&&now()>=guestQuiet?guestPlay():guestSend({pattern:Number($('#guestPattern').value),stamp:session?.stamp});
 const guestMove=paced(60,(s,v)=>{if(validSession(s)&&s.active)guestSend({move:v/100,power:value('power'),stamp:s.stamp});});
 $('#guestSpot').oninput=()=>{
   if(!session?.active)return;
-  releaseHold();guestPlaying=false;guestMove(session,value('guestSpot'));
+  releaseHold();guestQuiet=now()+HOLD_MS;guestMove(session,value('guestSpot'));
 };
-$('#try').onclick=()=>{if(armed)pulse('test',1,1000);else note('Click Activate first.');};
+$('#try').onclick=()=>{endManual(game.me);if(armed)pulse('test',1,1000);else note('Click Activate first.');};
 $('#shareRoom').onclick=()=>{
   if(sharing){endSharing();return share('Sharing stopped.');}
   if(!room())return share('Enter a room first.');
@@ -1895,7 +1930,7 @@ function followMachinePattern(){
   if(p&&p.idx!==chosenPattern()){choosePattern(p.idx);seen('In-game fuck machine · pattern '+p.name);}
 }
 /** What the page of a guest shows, sent a few times a second. */
-const guestState=s=>({stamp:now(),activation,active:!!armed,modes:[...modes],pattern:chosenPattern(),sensation:value('sensation'),fav:favoritePatterns(),play:s.rights.patterns,manual:canManual&&s.rights.manual,you:s.id,...status()});
+const guestState=s=>({stamp:now(),activation,active:!!armed,modes:[...modes],pattern:chosenPattern(),sensation:value('sensation'),fav:favoritePatterns(),play:s.rights.patterns,manual:canManual&&s.rights.manual,you:s.id,name:named(controller()),...status()});
 function tick(){
   const time=now(),here=room();
   const apart=away();
@@ -1927,7 +1962,7 @@ function tick(){
     }
     previous=current;
   }
-  if(ownPlaying){if(armed&&manualOwner===null)remotePulse(game.me,'play',1,600);else ownPlaying=false;}
+  if(ownPlaying){if(armed)remotePulse(game.me,'play',1,600);else ownPlaying=false;}
   followMachinePattern();
   // Starts again after a pause, so Escalate never returns at full speed
   const mode=armed&&modes.has('machine')?game.items?.special:'';
@@ -1942,10 +1977,10 @@ function tick(){
   machineConnected(!!socket);
   if(socket&&live&&own.at)overlay.real(own.p,live.depth-live.stroke,live.depth,ownLabel(),ownWho());
   overlay.wake();for(const o of extras.values())o.wake();
-  if(hostPlaying&&time-hostAlive>2000)hostPlay();
+  if(hostPlaying&&time>=hostQuiet&&time-hostAlive>2000)hostPlay();
   if(guestPlaying&&!session?.guest)cancelGuest();
-  if(guestPlaying&&time-guestAlive>1000)guestPlay();
-  setText($('#hostPlay'),hostPlaying?'Playing · update':'Start pattern');setText($('#guestPlay'),guestPlaying?'Playing · update':'Start pattern');
+  if(guestPlaying&&time>=guestQuiet&&time-guestAlive>1000)guestPlay();
+  setText($('#hostPlay'),hostPlaying?time<hostQuiet?'Holding position':'Playing · update':'Start pattern');setText($('#guestPlay'),guestPlaying?time<guestQuiet?'Holding position':'Playing · update':'Start pattern');
   if(session&&!session.guest&&session.live&&session.dc?.readyState==='open'){const track=takeTrack('guest');if(track)session.dc.send(JSON.stringify({track}));}
   const op=$('#operator');op.hidden=!operator;
   if(operator){setText(op.querySelector('b'),OPERATORS[operator]??OPERATORS.app);op.classList.toggle('you',operator==='you');op.classList.toggle('other',!['you','free','unknown'].includes(operator));}
@@ -1953,10 +1988,11 @@ function tick(){
   setText($('#arm'),armed?'Pause':'Activate');
   if(socket){
     showWho($('#ownWho'),controller(),armed?'Nobody is moving the machine right now.':'Inactive. Nobody can move the machine.');
+    const names=linked();$('#linked').hidden=!names;setText($('#linked'),names);
     showMotion($('#ownMotion'),requested,report);explain('pattern','patternInfo','sensation');
     const star=favorites.has(patternList.find(p=>p.idx===chosenPattern())?.name);
     setText($('#star'),star?'★ Favorite':'☆ Favorite');$('#star').setAttribute('aria-pressed',String(star));
-    $('#ownSpot').parentElement.hidden=!canManual;setText($('#ownPlay'),ownPlaying?'Playing':'Start pattern');
+    $('#ownSpot').parentElement.hidden=!canManual;setText($('#ownPlay'),ownPlaying?time<manualUntil?'Holding position':'Playing':'Start pattern');
   }
   if(session?.guest&&session.live){
     showWho($('#guestWho'),session.by,'Nobody is controlling this machine right now.');showMotion($('#guestMotion'),session.want??0,session.report);
@@ -2031,7 +2067,7 @@ function guestCommand(s,m){
   if(armed<=now()||!Number.isFinite(m.stamp)||m.stamp<activatedAt||m.stamp>now()||now()-m.stamp>=900)return;
   if(!(Number.isFinite(m.move)?s.rights.manual:s.rights.patterns))return;
   if(!s.external&&Number.isInteger(m.hold)&&m.hold>0&&m.hold<=100&&now()>=s.next){
-    remotePulse(s.id,'hold',m.hold/100,420);s.next=now()+100;return;
+    endManual(s.id);remotePulse(s.id,'hold',m.hold/100,420);s.next=now()+100;return;
   }
   if(m.play===true)return remoteMove(s.id,m);
   if(Number.isInteger(m.pattern))return remotePattern(s.id,m.pattern);
@@ -2183,7 +2219,7 @@ function chooseRoute(s,route){
   if(route==='external'){
     s.external=true;
     try{
-      s.page='https://kinkygameindustry.github.io/bc-ossm/Gast';
+      s.page='https://kinkygameindustry.github.io/bc-ossm/versions/0.3.10-beta/Gast';
       if($('#route').value==='external'&&$('#page').value.trim()){
         const u=new URL($('#page').value.trim());
         if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();
@@ -2521,7 +2557,13 @@ function whoLine(by,holder,active){
   if(isMember(holder))return {text:holder===game.me?'Your turn':'Turn of '+name(holder),busy:false};
   return {text:'Nobody is controlling',busy:false};
 }
-const ownWho=()=>whoLine(controller(),extension.holder()??turn?.id,!!armed);
+/** Who is connected to your machine through a private link or invitation right now, or '' when there is nothing to tell. */
+function linked(){
+  const demo=extension.links(),list=[...(demo??[]),...(session&&!session.guest&&session.live?[{id:session.id,pc:session.pc}]:[])];
+  if(!list.length)return demo?'🔗 Nobody connected by link':'';
+  return '🔗 Connected: '+list.map(({id,pc})=>named(id)+(pc?.connectionState==='disconnected'?' (connection lost?)':'')).join(', ');
+}
+const ownWho=()=>({...whoLine(controller(),extension.holder()??turn?.id,!!armed),links:linked()});
 const shareWho=s=>s?whoLine(s.by,s.turn?.id,s.active):null;
 function portrait(canvas,id){
   const c=canvas.getContext('2d'),S=canvas.width;
@@ -3112,6 +3154,8 @@ let demoSentAt=0;
 const demoHolder=()=>demoGuests.keys().next().value;
 extension.allowed=id=>demoOn&&demoGuests.size>0&&demoHolder()===id;
 extension.holder=()=>demoOn?demoHolder():undefined;
+/** Everyone with an open link, in the order of their turns. */
+extension.links=()=>demoOn?[...demoGuests.values()]:null;
 extension.pages=list=>session?.guest?list:[...list,'demo'];
 extension.stop=()=>demoStop('Demo stopped.');
 
@@ -3264,13 +3308,13 @@ async function demoCall(m){
     demoLine.send(JSON.stringify({type:'ANSWER',dst:m.src,payload:{sdp:{type:'answer',sdp},type:'data',connectionId:p.connectionId}}));
   }catch{clearTimeout(timer);done();pc.close();}
 }
-function demoDrop(g){if(demoGuests.get(g.id)===g)demoEnd(g.id);else g.pc.close();}
-function demoEnd(id){
+function demoDrop(g){if(demoGuests.get(g.id)===g){seen('Demo · '+nameOf(g.id)+' left');demoEnd(g.id,true);}else g.pc.close();}
+function demoEnd(id,gently=false){
   const g=demoGuests.get(id);
   if(!g)return;
   const held=demoHolder()===id;
   demoGuests.delete(id);clearTimeout(g.lost);
-  if(held){remoteStop(id);demoTurnEnds=0;}
+  if(held){remoteStop(id,gently);demoTurnEnds=0;}
   g.dc?.close();g.pc.close();
   if(!demoGuests.size)demoCameraClose();
 }
@@ -3331,7 +3375,7 @@ extension.tick=(time,apart)=>{
       if(demoGuests.size<2||!demoTurnEnds||!armed)demoTurnEnds=time+length;
       else if(time>=demoTurnEnds){
         const [id,g]=demoGuests.entries().next().value;
-        remoteStop(id);demoGuests.delete(id);demoGuests.set(id,g);demoTurnEnds=time+length;
+        remoteStop(id,true);demoGuests.delete(id);demoGuests.set(id,g);demoTurnEnds=time+length;
         for(const other of demoGuests.values())other.refresh=0;
       }
       const left=Math.max(0,Math.ceil((demoTurnEnds-time)/1000));
@@ -3349,8 +3393,9 @@ extension.tick=(time,apart)=>{
   if($('section').hidden||$('#demoPage').classList.contains('offPage'))return;
   setText($('#demoStart'),demoOn?'Stop demo':'Start demo');
   setText($('#demoInfo'),!demoOn?demoNote:[demoLine?.readyState===1?'Demo is on.':'Connecting to the server…',!socket?'Connect your OSSM under Bediening.':!armed?'Select Activate under Bediening to let guests move the machine.':'',demoGuests.size+' connected.',demoNote].filter(Boolean).join(' '));
-  render($('#demoGuests'),[...demoGuests.keys()].map(id=>[id,nameOf(id)]),()=>[...demoGuests.keys()].map((id,i)=>
-    make('button',(i?i+'. ':'▶ ')+nameOf(id)+' · Disconnect',{onclick(){for(const [key,t] of demoTickets)if(t.id===id)demoTickets.delete(key);demoEnd(id);}})));
+  const lost=g=>g.pc.connectionState==='disconnected'?' · connection lost?':'';
+  render($('#demoGuests'),[...demoGuests].map(([id,g])=>[id,nameOf(id),lost(g)]),()=>[...demoGuests].map(([id,g],i)=>
+    make('button',(i?i+'. ':'▶ ')+nameOf(id)+lost(g)+' · Disconnect',{onclick(){for(const [key,t] of demoTickets)if(t.id===id)demoTickets.delete(key);demoEnd(id);}})));
 };
 demoSource();
 

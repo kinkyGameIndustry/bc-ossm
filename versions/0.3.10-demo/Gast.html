@@ -32,7 +32,7 @@ video{display:block;background:#000;border-radius:12px;object-fit:contain}
 #patterns{display:contents}#surprise{padding:6px 10px}
 #patternInfo,#preview{display:none}#preview{background:#1a2333;border-radius:10px;padding:4px 6px}#preview svg{width:100%;height:auto}#preview small{display:none}
 .stick{background:#1a2333;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;padding:2px 0}.stick:active{cursor:grabbing}.stick svg{height:clamp(76px,15vh,118px);max-width:100%;aspect-ratio:320/108;margin:auto}
-#modes{display:flex;gap:5px;flex:none}#modes button{flex:1 1 auto;padding:7px 2px;font-size:11.5px;white-space:nowrap}
+.line.feel label{font-size:12px;line-height:1.2}.line.feel output{width:auto;min-width:42px;max-width:104px;font-size:12px}.inert{opacity:.4}
 #go{display:flex;gap:8px;flex:none}#go button{flex:1;padding:12px 8px;font-size:17px}#stop{background:#ff5d6c;color:#fff}#play.busy{background:#1f6f60;color:#fff}
 /* With a camera: the picture gets all the room that is left, with the status on top of it */
 .cam #stage{flex:1;min-width:0}.cam video{position:absolute;inset:0;width:100%;height:100%}
@@ -69,9 +69,8 @@ video{display:block;background:#000;border-radius:12px;object-fit:contain}
 <div class="line"><label for="power">Speed</label><input id="power" type="range" min="1" max="100" value="25"><output id="powerOut">25%</output></div>
 <div id="patterns" hidden><div class="line"><label for="pattern">Pattern</label><select id="pattern"></select><button id="surprise" title="Surprise me" aria-label="Surprise me">🎲</button></div>
 <div id="preview"></div><small id="patternInfo"></small>
-<div class="line"><label for="sensation">Sensation</label><input id="sensation" type="range" min="-100" max="100" value="0"><output id="sensationOut">0</output></div></div>
+<div class="line feel"><label for="sensation">Sensation</label><input id="sensation" type="range" min="-100" max="100" value="0"><output id="sensationOut">0</output></div></div>
 <div id="manual" hidden><div id="spot" class="stick" aria-label="Manual position"></div></div>
-<div id="modes"></div>
 <div id="go"><button id="play">▶ Start</button><button id="stop">■ STOP</button></div></div></div></div>
 <script>
 // Used by the add-on and by the standalone guest page: controls, pattern explanation and preview.
@@ -86,6 +85,23 @@ const SENSATION={
   "Half'n'Half":['emphasis on the way out','emphasis on the way in'],'Teasing Pounding':['emphasis on the way out','emphasis on the way in'],
   'Knot':['knot near the entrance','knot at the deepest point'],'Simple Stroke':null,
 };
+const between=(x,min,max)=>min+(max-min)*(x/100+1)/2,stepsOf=(min,max)=>x=>Math.max(1,Math.floor(between(x,min,max)+1e-9))+' steps';
+const ratio=x=>x>0?'+'+x+'% · in faster':x<0?x+'% · out faster':'0% · even',IN_STEPS=['Steps',stepsOf(2,22)],RATIO=['In/out speed ratio',ratio];
+/** The name and value of Sensation for each pattern, the same as on ossm.local. */
+const FEEL={
+  'Deeper':IN_STEPS,'Insist':IN_STEPS,'Push':IN_STEPS,'Pull':IN_STEPS,'Jackhammer':IN_STEPS,'Hammerjack':IN_STEPS,'Stutter':['Steps & vibration',stepsOf(5,25)],
+  "Half'n'Half":RATIO,'Teasing Pounding':RATIO,'Humanize':['Variation',x=>'up to '+Math.floor(between(x,5,40)+1e-9)+'%'],
+  'Knot':['Knot position',x=>Math.round(between(x,10,90))+'%'],'Robo Stroke':['Smooth ↔ robotic',x=>Math.round(between(x,0,100))+'%'],
+  "Stop'n'Go":['Pause length',x=>(Math.floor(between(x,100,10000)+1e-9)/1000).toFixed(1)+' s'],'Simple Stroke':['Sensation (no effect)',()=>'–'],
+};
+/** Writes what a sensation slider does for this pattern in the label before it and the output after it. */
+function showFeel(input,name=input.pattern){
+  input.pattern=name;
+  const [label,text]=FEEL[name]??['Sensation',String],value=text(Number(input.value));
+  setText(input.previousElementSibling,label);setText(input.nextElementSibling,value);
+  input.classList.toggle('inert',SENSATION[name]===null);
+  if(input.getAttribute('aria-valuetext')!==value){input.setAttribute('aria-label',label);input.setAttribute('aria-valuetext',value);}
+}
 function sensationText(name,text=''){
   const ends=SENSATION[name];
   return [text,ends===null?'Sensation has no effect on this pattern.':ends?'Sensation: '+ends[0]+' ← → '+ends[1]+'.':''].filter(Boolean).join(' ');
@@ -168,7 +184,10 @@ function previewer(el){
     place(0);
   }};
 }
-/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves. */
+// A manual position is kept while it is held and this long after letting go; then whatever was playing goes on
+const HOLD_MS=3000,HOLD_BEAT=700;
+/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves,
+    regularly while it is held still, and once more when it is let go. */
 function stick(el){
   el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
   const LEFT=122,LENGTH=172,x=v=>LEFT+LENGTH*v/100;
@@ -187,8 +206,11 @@ ${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width
   };
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
   const at=e=>{const r=el.firstElementChild.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-LEFT)/LENGTH*100;el.oninput?.();};
-  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
-  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
+  let beat=0;
+  /** Lets go without telling anyone, for example when the permission ends. */
+  el.release=()=>{el.onpointermove=null;clearInterval(beat);beat=0;};
+  el.onpointerdown=e=>{el.release();el.setPointerCapture(e.pointerId);el.onpointermove=at;beat=setInterval(()=>el.oninput?.(),HOLD_BEAT);at(e);};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{if(!beat)return;el.release();el.oninput?.();};
   el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
   draw();
 }
@@ -302,7 +324,7 @@ if(location.hash&&location.protocol==='https:')history.replaceState(null,'',loca
 let pc,dc,stamp,expiry,lost,active=false,playing=false,stampAt=0,rights={},fav=[],texts=new Map();
 const now=()=>performance.now();
 function end(){
-  clearTimeout(expiry);clearTimeout(lost);clearInterval(beat);line?.close();line=null;active=playing=false;document.body.className='';
+  clearTimeout(expiry);clearTimeout(lost);clearInterval(beat);line?.close();line=null;active=playing=false;quiet=0;$('#spot').release();document.body.className='';
   $('#response').hidden=$('#status').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;$('video').hidden=true;
   $('#controls').hidden=$('form').hidden=$('#leave').hidden=true;
   $('#info').textContent='Session ended or link expired. Ask the host for a new link.';
@@ -348,7 +370,6 @@ function wire(channel,direct=false){
     if(Array.isArray(msg.patterns))showPatterns(msg.patterns);
     if(typeof msg.active==='boolean')showState(msg);
     if(msg.track)addTrack(msg.track);
-    if(msg.modes)showModes(msg.modes);
     if(Array.isArray(msg.reactions))for(const b of $('#react').children)b.hidden=!msg.reactions.includes(b.dataset.react);
     // Again whenever the host changes what is shared
     if(msg.ready){
@@ -396,14 +417,6 @@ $('#join').onclick=async()=>{
   }catch{end();$('#invite').hidden=$('#join').hidden=false;$('#info').textContent='Check the full invitation and try again.';}
 };
 $('form').onsubmit=e=>{e.preventDefault();const input=$('form input');if(input.value.trim()){send({text:input.value});log('Me · '+input.value);input.value='';}};
-function showModes(modes){
-  if(!Array.isArray(modes)||$('#modes').dataset.list===String(modes))return;
-  $('#modes').dataset.list=String(modes);
-  $('#modes').replaceChildren(...[undefined,...Object.keys(MODES).filter(k=>modes.includes(k))].map(mode=>{
-    const b=document.createElement('button');
-    b.textContent=mode?MODES[mode]:'1 second';b.setAttribute('aria-label',mode?MODES[mode]:'Move for 1 second');b.title='Move briefly'+(mode?': '+MODES[mode]:' for 1 second');b.className='needs';b.disabled=!active;b.onclick=()=>{playing=false;send({stamp,power:+$('#power').value,mode});};return b;
-  }));
-}
 const preview=previewer($('#preview')),held={};
 stick($('#spot'));
 /** A local choice stays until the host reports it back. */
@@ -416,7 +429,7 @@ function report(id,v){
 function explain(){
   const p=texts.get($('#pattern').value);
   if(p){$('#patternInfo').textContent=sensationText(p.name,p.text);preview.show(p.name,+$('#sensation').value/100);}
-  $('#sensationOut').textContent=$('#sensation').value;
+  showFeel($('#sensation'),p?.name);
 }
 function showPatterns(list){
   list=list.slice(0,40).filter(p=>Number.isInteger(p?.idx)&&typeof p.name==='string');
@@ -427,26 +440,28 @@ function showPatterns(list){
   explain();
 }
 function showState(m){
-  active=m.active;if(!active)playing=false;
+  active=m.active;if(!active){playing=false;quiet=0;$('#spot').release();}
   rights={play:m.play!==false,manual:m.manual===true};fav=Array.isArray(m.fav)?m.fav.filter(i=>texts.has(String(i))):[];
-  $('#patterns').hidden=!rights.play||!texts.size;$('#modes').hidden=!rights.play;$('#manual').hidden=!rights.manual;$('#surprise').hidden=!fav.length;$('#play').hidden=!rights.play||!texts.size;
+  $('#patterns').hidden=!rights.play||!texts.size;$('#manual').hidden=!rights.manual;$('#surprise').hidden=!fav.length;$('#play').hidden=!rights.play||!texts.size;
   if(Number.isInteger(m.pattern)&&texts.has(String(m.pattern)))report('pattern',m.pattern);
   if(Number.isInteger(m.sensation)&&Math.abs(m.sensation)<=100)report('sensation',m.sensation);
-  for(const el of document.querySelectorAll('#play,#patterns button,#patterns select,#patterns input,#modes button'))el.disabled=!active;
+  for(const el of document.querySelectorAll('#play,#patterns button,#patterns select,#patterns input'))el.disabled=!active;
   $('#spot').style.opacity=active?1:.4;$('#spot').style.pointerEvents=active?'':'none';
   explain();refresh();
-  $('#who').textContent=typeof m.wait==='string'&&m.wait?m.wait.slice(0,200):!active?'Waiting for the host to select Activate.':Number.isInteger(m.by)?'Controlled by '+(m.by===m.you?'you':'#'+m.by):'Active. Nobody is controlling the machine right now.';
+  $('#who').textContent=typeof m.wait==='string'&&m.wait?m.wait.slice(0,200):!active?'Waiting for the host to select Activate.':Number.isInteger(m.by)?'Controlled by '+(m.by===m.you?'you':typeof m.name==='string'&&m.name?m.name.slice(0,40):'another player'):'Active. Nobody is controlling the machine right now.';
   $('#status').className=active?'':'waiting';
   const r=m.motion??{};
   $('#motion').textContent='Requested: '+(r.want?r.want+'%':'no motion')+' · Reported: '+motionText(typeof r.state==='string'?r:null);
 }
-function refresh(){setText($('#play'),playing?'▶ Playing':'▶ Start');$('#play').className=playing?'busy':'';$('#powerOut').textContent=$('#power').value+'%';}
+function refresh(){setText($('#play'),playing?now()<quiet?'✋ Holding':'▶ Playing':'▶ Start');$('#play').className=playing?'busy':'';$('#powerOut').textContent=$('#power').value+'%';}
 const fresh=()=>active&&now()-stampAt<900;
-function play(){if(fresh())send({play:true,power:+$('#power').value,pattern:+$('#pattern').value||0,stamp});}
-setInterval(()=>{if(playing&&!document.hidden)play();},1000);
-$('#play').onclick=()=>{if(active){playing=true;play();refresh();}};
+// A held position goes before the pattern: until quiet nothing is played
+let quiet=0,played=0;
+function play(){if(fresh()&&now()>=quiet){played=now();send({play:true,power:+$('#power').value,pattern:+$('#pattern').value||0,stamp});}}
+setInterval(()=>{if(!playing)return;refresh();if(!document.hidden&&now()-played>=950)play();},250);
+$('#play').onclick=()=>{if(active){playing=true;quiet=0;play();refresh();}};
 $('#power').oninput=refresh;$('#power').onchange=()=>{if(playing)play();};
-$('#pattern').onchange=()=>{hold('pattern');explain();if(playing)play();else if(fresh())send({pattern:+$('#pattern').value,stamp});};
+$('#pattern').onchange=()=>{hold('pattern');explain();if(playing&&now()>=quiet)play();else if(fresh())send({pattern:+$('#pattern').value,stamp});};
 $('#surprise').onclick=()=>{
   const now=+$('#pattern').value,list=fav.filter(i=>i!==now),from=list.length?list:fav;
   if(from.length){$('#pattern').value=String(from[Math.floor(Math.random()*from.length)]);$('#pattern').onchange();}
@@ -455,7 +470,7 @@ const tellSensation=paced(120,()=>{if(fresh())send({sensation:+$('#sensation').v
 $('#sensation').oninput=()=>{hold('sensation');explain();tellSensation();};
 let moveAllowed=false;
 const tellSpot=paced(60,()=>{if(moveAllowed&&fresh())send({move:+$('#spot').value/100,power:+$('#power').value,stamp});});
-$('#spot').oninput=()=>{if(!active)return;playing=false;moveAllowed=true;refresh();tellSpot();};
+$('#spot').oninput=()=>{if(!active)return;quiet=now()+HOLD_MS;moveAllowed=true;refresh();tellSpot();};
 $('#react').replaceChildren(...Object.entries(REACTIONS).map(([r,[icon,text]])=>{
   const b=document.createElement('button');const label=document.createElement('span');label.textContent=' '+text;b.append(icon,label);b.title=text;b.setAttribute('aria-label',icon+' '+text);b.dataset.react=r;b.onclick=()=>send({react:r});return b;}));
 // The real position, a moment later. Draws only while positions come in.
@@ -476,9 +491,9 @@ function drawRail(time){
   drawing=!old;
   if(drawing)requestAnimationFrame(drawRail);
 }
-function stopMotion(){playing=moveAllowed=false;send({stop:true});refresh();}
+function stopMotion(){playing=moveAllowed=false;quiet=0;$('#spot').release();send({stop:true});refresh();}
 $('#stop').onclick=stopMotion;
 window.addEventListener('keydown',e=>{if(e.key==='Escape')stopMotion();});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(playing)stopMotion();moveAllowed=false;});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(playing&&now()>=quiet)stopMotion();playing=moveAllowed=false;quiet=0;$('#spot').release();});
 $('#leave').onclick=end;window.addEventListener('pagehide',end);
 </script></html>

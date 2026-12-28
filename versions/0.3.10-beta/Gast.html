@@ -2,36 +2,76 @@
 <title>OSSM • Guest</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <style>
-body{background:#10141e;color:#edf2ff;font:16px/1.5 system-ui;max-width:640px;margin:6vh auto;padding:16px}
-button,input{font:inherit;background:#253145;color:inherit;border:0;border-radius:10px;padding:10px;margin:4px}
-button{background:#7de3ca;color:#10141e;cursor:pointer}video{width:100%;max-height:54vh;border-radius:14px}
-select{font:inherit;background:#253145;color:inherit;border:0;border-radius:10px;padding:10px;max-width:60%}
-button:disabled,input:disabled,select:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,.stick:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.line input{flex:1;max-width:60%;accent-color:#7de3ca}
-.preview,.stick,#rail{background:#1a2333;border-radius:10px;padding:6px;margin:8px 0}svg{display:block;width:100%;height:auto}.stick{touch-action:none;user-select:none;cursor:grab}
-#motion{white-space:pre-line;border-left:3px solid #42506a;padding-left:10px;color:#b4c3d9}#react button,#modes button{background:#253145;color:#edf2ff}
-small{color:#b4c3d9}[hidden]{display:none!important}
-#log{white-space:pre-wrap;overflow-wrap:anywhere}#stop{background:#ff8790}strong{color:#7de3ca}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#0c111b;color:#edf2ff;font:16px/1.4 system-ui}
+p{margin:0}small{color:#b4c3d9}svg{display:block}
+button,input,select,textarea{font:inherit;color:inherit;background:#253145;border:0;border-radius:10px;min-width:0}
+button{padding:8px 12px;cursor:pointer;font-weight:600;touch-action:manipulation}input:not([type=range]),textarea{padding:8px 10px}select{height:38px;padding:0 8px;flex:1}
+button:disabled,input:disabled,select:disabled{opacity:.45;cursor:default}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+input[type=range]{accent-color:#7de3ca;background:none;height:34px;margin:0;flex:1}
+#join,#play{background:#7de3ca;color:#10141e}
+/* Before connecting: one card in the middle */
+#app{max-width:520px;margin:0 auto;padding:8vh 16px 16px}
+header{display:flex;align-items:center;gap:8px;margin-bottom:16px}#info{flex:1;min-width:0}
+#start{display:grid;gap:12px}#start textarea{width:100%}#join{padding:14px;font-size:18px}
+body:not(.on) #react{display:none}
+/* Connected: everything on one screen */
+.on{overflow:hidden}
+.on #app{height:100vh;height:100dvh;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px}
+.on #start{display:none}.on header{margin:0;flex:none}.on #info{font-size:13px;color:#b4c3d9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.on header button{padding:5px 10px;font-size:15px}#react{display:flex;gap:4px}#react span{display:none}
+#stage{min-height:0;display:flex;flex-direction:column;gap:6px;position:relative}
+#status{padding:8px 12px;border-radius:10px;background:#1a2333;border-left:4px solid #7de3ca}#status.waiting{border-color:#ffb86b}
+#who{font-weight:600}#motion{font-size:12px;color:#c3cee0;white-space:pre-wrap}
+#rail{padding:5px 10px;border-radius:10px;background:#1a2333;display:flex;align-items:center;gap:10px;font-size:11px;color:#c3cee0}
+#bar{flex:1;height:6px;border-radius:3px;background:#3b4a66;position:relative;margin:4px 6px}#zone{position:absolute;top:-2px;bottom:-2px;border-radius:5px;background:#9b6bffaa}#dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#7de3ca}
+form{display:flex;flex-wrap:wrap;gap:6px}form input{flex:1}#log{flex:1 0 100%;font-size:13px;max-height:4.2em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+video{display:block;background:#000;border-radius:12px;object-fit:contain}
+#controls{display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto;scrollbar-width:none}
+.line{display:flex;align-items:center;gap:8px;min-height:36px;flex:none}.line label{width:76px;font-size:14px}.line output{width:42px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+#patterns{display:contents}#surprise{padding:6px 10px}
+#patternInfo,#preview{display:none}#preview{background:#1a2333;border-radius:10px;padding:4px 6px}#preview svg{width:100%;height:auto}#preview small{display:none}
+.stick{background:#1a2333;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;padding:2px 0}.stick:active{cursor:grabbing}.stick svg{height:clamp(76px,15vh,118px);max-width:100%;aspect-ratio:320/108;margin:auto}
+.line.feel label{font-size:12px;line-height:1.2}.line.feel output{width:auto;min-width:42px;max-width:104px;font-size:12px}.inert{opacity:.4}
+#go{display:flex;gap:8px;flex:none}#go button{flex:1;padding:12px 8px;font-size:17px}#stop{background:#ff5d6c;color:#fff}#play.busy{background:#1f6f60;color:#fff}
+/* With a camera: the picture gets all the room that is left, with the status on top of it */
+.cam #stage{flex:1;min-width:0}.cam video{position:absolute;inset:0;width:100%;height:100%}
+.cam #status{position:relative;align-self:flex-start;margin:8px;max-width:calc(100% - 16px);padding:5px 10px;background:#0c111bcc}
+.cam #rail{position:relative;margin:0 8px 8px;background:#0c111bb8}.cam form{position:relative;margin:auto 8px 0;padding:6px;border-radius:10px;background:#0c111bb8}
+.cam form[hidden]+#rail{margin-top:auto}.cam #log{max-height:2.8em}
+.on:not(.cam) #app{justify-content:center}
+@media(min-aspect-ratio:1/1){
+  .on #body{flex-direction:row}.on #controls{width:clamp(300px,30vw,400px);flex:none;justify-content:center}
+  .on:not(.cam) #stage{flex:1;min-width:0;justify-content:center}.on:not(.cam) #app{max-width:900px}
+}
+@media(min-height:560px) and (min-aspect-ratio:1/1),(min-height:780px){#preview,#patternInfo{display:block;flex:none}#patternInfo{font-size:12px}}
+@media(min-width:900px){#react span{display:inline}}
+@media(max-height:600px){#log{max-height:2.8em}}
+.cam #app{max-width:none}
+/* Small upright phone: keep the texts on the picture as small as possible */
+@media(max-aspect-ratio:1/1) and (max-height:700px){
+  .cam #stage{gap:4px}.cam #status{margin:4px;padding:3px 8px;max-width:calc(100% - 8px)}.cam #who{font-size:14px;line-height:1.2}.cam #motion{font-size:11px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cam form{margin:auto 4px 0;padding:0;gap:4px;background:none}.cam #log{max-height:1.4em;text-shadow:0 0 3px #000,0 0 3px #000}.cam form input,.cam form button{padding:3px 8px;font-size:16px;background:#253145c0}
+  .cam #rail{margin:0 4px 4px;padding:2px 8px}
+}
+#body{display:flex;flex-direction:column;gap:8px;min-height:0}.cam #body{flex:1}
 </style>
-<h2>OSSM · Guest session</h2>
-<p id="info">Connecting may reveal your IP address to the host. Your camera and microphone stay off. Adults only.</p>
-<div id="invite"><label>Invitation<br><textarea id="ticket" rows="3" style="width:95%" placeholder="Paste the complete invitation link"></textarea></label></div>
+<div id="app">
+<header><p id="info">Connecting may reveal your IP address to the host. Your camera and microphone stay off. Adults only.</p><div id="react"></div><button id="leave" hidden>Leave</button></header>
+<div id="start"><div id="invite"><label>Invitation<br><textarea id="ticket" rows="3" placeholder="Paste the complete invitation link"></textarea></label></div>
 <div id="response" hidden><p>Whisper this reply to the host in BC. Then wait for the short verification code.</p><div id="parts"></div></div>
-<button id="join">Connect</button><button id="leave" hidden>Leave</button>
-<video autoplay playsinline muted></video>
-<div id="status" hidden><p id="who" role="status"></p><p id="motion"></p>
-<div id="rail" hidden><svg viewBox="0 0 320 46" role="img" aria-label="Position of the machine"><text x="10" y="12" fill="#b4c3d9" font-size="11">OUT</text><text x="310" y="12" fill="#b4c3d9" font-size="11" text-anchor="end">DEEP</text>
-<rect x="20" y="28" width="280" height="4" rx="2" fill="#34415a"/><rect id="zone" y="24" height="12" rx="4" fill="#9b6bff" fill-opacity=".45"/><circle id="dot" cy="30" r="8" fill="#7de3ca"/></svg><small id="railInfo"></small></div>
-<div id="react"></div></div>
+<button id="join">Connect</button></div>
+<div id="body"><div id="stage"><video autoplay playsinline muted hidden></video>
+<div id="status" hidden><p id="who" role="status"></p><p id="motion"></p></div>
+<form hidden><p id="log"></p><input maxlength="250" placeholder="Message"><button>Send</button></form>
+<div id="rail" hidden title="Live position, a moment later"><span>OUT</span><div id="bar" role="img" aria-label="Position of the machine"><div id="zone"></div><div id="dot"></div></div><span>DEEP</span></div></div>
 <div id="controls" hidden>
 <div class="line"><label for="power">Speed</label><input id="power" type="range" min="1" max="100" value="25"><output id="powerOut">25%</output></div>
-<div id="patterns" hidden><div class="line"><label for="pattern">Pattern</label><select id="pattern"></select></div>
-<small id="patternInfo"></small><div id="preview" class="preview"></div>
-<div class="line"><label for="sensation">Sensation</label><input id="sensation" type="range" min="-100" max="100" value="0"><output id="sensationOut">0</output></div>
-<button id="play">Start pattern</button><button id="surprise">🎲 Surprise me</button></div>
-<div id="manual" hidden><b>Manual position</b><div id="spot" class="stick"></div></div>
-<div id="modes"></div><button id="stop">STOP</button></div>
-<form hidden><p id="log"></p><input maxlength="250" placeholder="Message"><button>Send</button></form>
+<div id="patterns" hidden><div class="line"><label for="pattern">Pattern</label><select id="pattern"></select><button id="surprise" title="Surprise me" aria-label="Surprise me">🎲</button></div>
+<div id="preview"></div><small id="patternInfo"></small>
+<div class="line feel"><label for="sensation">Sensation</label><input id="sensation" type="range" min="-100" max="100" value="0"><output id="sensationOut">0</output></div></div>
+<div id="manual" hidden><div id="spot" class="stick" aria-label="Manual position"></div></div>
+<div id="go"><button id="play">▶ Start</button><button id="stop">■ STOP</button></div></div></div></div>
 <script>
 // Used by the add-on and by the standalone guest page: controls, pattern explanation and preview.
 const MODES={machine:'Fuck machine',anal:'Anal',vaginal:'Vaginal',dick:'Dick stroke'};
@@ -45,6 +85,23 @@ const SENSATION={
   "Half'n'Half":['emphasis on the way out','emphasis on the way in'],'Teasing Pounding':['emphasis on the way out','emphasis on the way in'],
   'Knot':['knot near the entrance','knot at the deepest point'],'Simple Stroke':null,
 };
+const between=(x,min,max)=>min+(max-min)*(x/100+1)/2,stepsOf=(min,max)=>x=>Math.max(1,Math.floor(between(x,min,max)+1e-9))+' steps';
+const ratio=x=>x>0?'+'+x+'% · in faster':x<0?x+'% · out faster':'0% · even',IN_STEPS=['Steps',stepsOf(2,22)],RATIO=['In/out speed ratio',ratio];
+/** The name and value of Sensation for each pattern, the same as on ossm.local. */
+const FEEL={
+  'Deeper':IN_STEPS,'Insist':IN_STEPS,'Push':IN_STEPS,'Pull':IN_STEPS,'Jackhammer':IN_STEPS,'Hammerjack':IN_STEPS,'Stutter':['Steps & vibration',stepsOf(5,25)],
+  "Half'n'Half":RATIO,'Teasing Pounding':RATIO,'Humanize':['Variation',x=>'up to '+Math.floor(between(x,5,40)+1e-9)+'%'],
+  'Knot':['Knot position',x=>Math.round(between(x,10,90))+'%'],'Robo Stroke':['Smooth ↔ robotic',x=>Math.round(between(x,0,100))+'%'],
+  "Stop'n'Go":['Pause length',x=>(Math.floor(between(x,100,10000)+1e-9)/1000).toFixed(1)+' s'],'Simple Stroke':['Sensation (no effect)',()=>'–'],
+};
+/** Writes what a sensation slider does for this pattern in the label before it and the output after it. */
+function showFeel(input,name=input.pattern){
+  input.pattern=name;
+  const [label,text]=FEEL[name]??['Sensation',String],value=text(Number(input.value));
+  setText(input.previousElementSibling,label);setText(input.nextElementSibling,value);
+  input.classList.toggle('inert',SENSATION[name]===null);
+  if(input.getAttribute('aria-valuetext')!==value){input.setAttribute('aria-label',label);input.setAttribute('aria-valuetext',value);}
+}
 function sensationText(name,text=''){
   const ends=SENSATION[name];
   return [text,ends===null?'Sensation has no effect on this pattern.':ends?'Sensation: '+ends[0]+' ← → '+ends[1]+'.':''].filter(Boolean).join(' ');
@@ -127,7 +184,10 @@ function previewer(el){
     place(0);
   }};
 }
-/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves. */
+// A manual position is kept while it is held and this long after letting go; then whatever was playing goes on
+const HOLD_MS=3000,HOLD_BEAT=700;
+/** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves,
+    regularly while it is held still, and once more when it is let go. */
 function stick(el){
   el.tabIndex=0;el.setAttribute('role','slider');el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
   const LEFT=122,LENGTH=172,x=v=>LEFT+LENGTH*v/100;
@@ -146,8 +206,11 @@ ${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width
   };
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
   const at=e=>{const r=el.firstElementChild.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-LEFT)/LENGTH*100;el.oninput?.();};
-  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);at(e);el.onpointermove=at;};
-  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.onpointermove=null;};
+  let beat=0;
+  /** Lets go without telling anyone, for example when the permission ends. */
+  el.release=()=>{el.onpointermove=null;clearInterval(beat);beat=0;};
+  el.onpointerdown=e=>{el.release();el.setPointerCapture(e.pointerId);el.onpointermove=at;beat=setInterval(()=>el.oninput?.(),HOLD_BEAT);at(e);};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{if(!beat)return;el.release();el.oninput?.();};
   el.onkeydown=e=>{const step={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5}[e.key];if(step){e.preventDefault();el.value=current+step;el.oninput?.();}};
   draw();
 }
@@ -261,8 +324,8 @@ if(location.hash&&location.protocol==='https:')history.replaceState(null,'',loca
 let pc,dc,stamp,expiry,lost,active=false,playing=false,stampAt=0,rights={},fav=[],texts=new Map();
 const now=()=>performance.now();
 function end(){
-  clearTimeout(expiry);clearTimeout(lost);clearInterval(beat);line?.close();line=null;active=playing=false;
-  $('#response').hidden=$('#status').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;
+  clearTimeout(expiry);clearTimeout(lost);clearInterval(beat);line?.close();line=null;active=playing=false;quiet=0;$('#spot').release();document.body.className='';
+  $('#response').hidden=$('#status').hidden=true;dc?.close();pc?.close();$('video').srcObject=null;$('video').hidden=true;
   $('#controls').hidden=$('form').hidden=$('#leave').hidden=true;
   $('#info').textContent='Session ended or link expired. Ask the host for a new link.';
 }
@@ -307,11 +370,11 @@ function wire(channel,direct=false){
     if(Array.isArray(msg.patterns))showPatterns(msg.patterns);
     if(typeof msg.active==='boolean')showState(msg);
     if(msg.track)addTrack(msg.track);
-    if(msg.modes)showModes(msg.modes);
     if(Array.isArray(msg.reactions))for(const b of $('#react').children)b.hidden=!msg.reactions.includes(b.dataset.react);
     // Again whenever the host changes what is shared
     if(msg.ready){
       if(!msg.control){active=playing=false;refresh();}
+      document.body.className='on'+(msg.camera===false?'':' cam');
       $('video').hidden=msg.camera===false;if(msg.camera!==false)$('video').play().catch(()=>{});
       $('#info').textContent='Connected · '+(msg.control?'Control within host limits':msg.camera||msg.chat?'View only':'Nothing shared right now')+(msg.chat?' · Chat enabled':'');
       $('#controls').hidden=!msg.control;$('#status').hidden=false;$('form').hidden=!msg.chat;
@@ -337,7 +400,7 @@ async function callHost(ticket){
   beat=setInterval(()=>line?.beat(),5000);
 }
 function send(data){if(dc?.readyState==='open')dc.send(JSON.stringify(data));}
-function log(text){$('#log').textContent=($('#log').textContent+'\n'+text).slice(-1800);}
+function log(text){const el=$('#log');el.textContent=(el.textContent+'\n'+text).trim().slice(-1800);el.scrollTop=el.scrollHeight;}
 $('#join').onclick=async()=>{
   $('#invite').hidden=$('#join').hidden=true;$('#leave').hidden=false;$('#info').textContent='Connecting…';
   try{
@@ -354,14 +417,6 @@ $('#join').onclick=async()=>{
   }catch{end();$('#invite').hidden=$('#join').hidden=false;$('#info').textContent='Check the full invitation and try again.';}
 };
 $('form').onsubmit=e=>{e.preventDefault();const input=$('form input');if(input.value.trim()){send({text:input.value});log('Me · '+input.value);input.value='';}};
-function showModes(modes){
-  if(!Array.isArray(modes)||$('#modes').dataset.list===String(modes))return;
-  $('#modes').dataset.list=String(modes);
-  $('#modes').replaceChildren(...[undefined,...Object.keys(MODES).filter(k=>modes.includes(k))].map(mode=>{
-    const b=document.createElement('button');
-    b.textContent=mode?MODES[mode]:'Move for 1 second';b.className='needs';b.disabled=!active;b.onclick=()=>{playing=false;send({stamp,power:+$('#power').value,mode});};return b;
-  }));
-}
 const preview=previewer($('#preview')),held={};
 stick($('#spot'));
 /** A local choice stays until the host reports it back. */
@@ -374,7 +429,7 @@ function report(id,v){
 function explain(){
   const p=texts.get($('#pattern').value);
   if(p){$('#patternInfo').textContent=sensationText(p.name,p.text);preview.show(p.name,+$('#sensation').value/100);}
-  $('#sensationOut').textContent=$('#sensation').value;
+  showFeel($('#sensation'),p?.name);
 }
 function showPatterns(list){
   list=list.slice(0,40).filter(p=>Number.isInteger(p?.idx)&&typeof p.name==='string');
@@ -385,25 +440,28 @@ function showPatterns(list){
   explain();
 }
 function showState(m){
-  active=m.active;if(!active)playing=false;
+  active=m.active;if(!active){playing=false;quiet=0;$('#spot').release();}
   rights={play:m.play!==false,manual:m.manual===true};fav=Array.isArray(m.fav)?m.fav.filter(i=>texts.has(String(i))):[];
-  $('#patterns').hidden=!rights.play||!texts.size;$('#modes').hidden=!rights.play;$('#manual').hidden=!rights.manual;$('#surprise').hidden=!fav.length;
+  $('#patterns').hidden=!rights.play||!texts.size;$('#manual').hidden=!rights.manual;$('#surprise').hidden=!fav.length;$('#play').hidden=!rights.play||!texts.size;
   if(Number.isInteger(m.pattern)&&texts.has(String(m.pattern)))report('pattern',m.pattern);
   if(Number.isInteger(m.sensation)&&Math.abs(m.sensation)<=100)report('sensation',m.sensation);
-  for(const el of document.querySelectorAll('#patterns button,#patterns select,#patterns input,#modes button'))el.disabled=!active;
+  for(const el of document.querySelectorAll('#play,#patterns button,#patterns select,#patterns input'))el.disabled=!active;
   $('#spot').style.opacity=active?1:.4;$('#spot').style.pointerEvents=active?'':'none';
   explain();refresh();
-  $('#who').textContent=typeof m.wait==='string'&&m.wait?m.wait.slice(0,200):!active?'Waiting for the host to select Activate.':Number.isInteger(m.by)?'Controlled by '+(m.by===m.you?'you':'#'+m.by):'Active. Nobody is controlling the machine right now.';
+  $('#who').textContent=typeof m.wait==='string'&&m.wait?m.wait.slice(0,200):!active?'Waiting for the host to select Activate.':Number.isInteger(m.by)?'Controlled by '+(m.by===m.you?'you':typeof m.name==='string'&&m.name?m.name.slice(0,40):'another player'):'Active. Nobody is controlling the machine right now.';
+  $('#status').className=active?'':'waiting';
   const r=m.motion??{};
-  $('#motion').textContent='Requested: '+(r.want?r.want+'%':'no motion')+'\nReported: '+motionText(typeof r.state==='string'?r:null);
+  $('#motion').textContent='Requested: '+(r.want?r.want+'%':'no motion')+' · Reported: '+motionText(typeof r.state==='string'?r:null);
 }
-function refresh(){$('#play').textContent=playing?'Playing · update':'Start pattern';$('#powerOut').textContent=$('#power').value+'%';}
+function refresh(){setText($('#play'),playing?now()<quiet?'✋ Holding':'▶ Playing':'▶ Start');$('#play').className=playing?'busy':'';$('#powerOut').textContent=$('#power').value+'%';}
 const fresh=()=>active&&now()-stampAt<900;
-function play(){if(fresh())send({play:true,power:+$('#power').value,pattern:+$('#pattern').value||0,stamp});}
-setInterval(()=>{if(playing&&!document.hidden)play();},1000);
-$('#play').onclick=()=>{if(active){playing=true;play();refresh();}};
+// A held position goes before the pattern: until quiet nothing is played
+let quiet=0,played=0;
+function play(){if(fresh()&&now()>=quiet){played=now();send({play:true,power:+$('#power').value,pattern:+$('#pattern').value||0,stamp});}}
+setInterval(()=>{if(!playing)return;refresh();if(!document.hidden&&now()-played>=950)play();},250);
+$('#play').onclick=()=>{if(active){playing=true;quiet=0;play();refresh();}};
 $('#power').oninput=refresh;$('#power').onchange=()=>{if(playing)play();};
-$('#pattern').onchange=()=>{hold('pattern');explain();if(playing)play();else if(fresh())send({pattern:+$('#pattern').value,stamp});};
+$('#pattern').onchange=()=>{hold('pattern');explain();if(playing&&now()>=quiet)play();else if(fresh())send({pattern:+$('#pattern').value,stamp});};
 $('#surprise').onclick=()=>{
   const now=+$('#pattern').value,list=fav.filter(i=>i!==now),from=list.length?list:fav;
   if(from.length){$('#pattern').value=String(from[Math.floor(Math.random()*from.length)]);$('#pattern').onchange();}
@@ -412,9 +470,9 @@ const tellSensation=paced(120,()=>{if(fresh())send({sensation:+$('#sensation').v
 $('#sensation').oninput=()=>{hold('sensation');explain();tellSensation();};
 let moveAllowed=false;
 const tellSpot=paced(60,()=>{if(moveAllowed&&fresh())send({move:+$('#spot').value/100,power:+$('#power').value,stamp});});
-$('#spot').oninput=()=>{if(!active)return;playing=false;moveAllowed=true;refresh();tellSpot();};
+$('#spot').oninput=()=>{if(!active)return;quiet=now()+HOLD_MS;moveAllowed=true;refresh();tellSpot();};
 $('#react').replaceChildren(...Object.entries(REACTIONS).map(([r,[icon,text]])=>{
-  const b=document.createElement('button');b.textContent=icon+' '+text;b.dataset.react=r;b.onclick=()=>send({react:r});return b;}));
+  const b=document.createElement('button');const label=document.createElement('span');label.textContent=' '+text;b.append(icon,label);b.title=text;b.setAttribute('aria-label',icon+' '+text);b.dataset.react=r;b.onclick=()=>send({react:r});return b;}));
 // The real position, a moment later. Draws only while positions come in.
 const track=newTrack();
 let drawing=false,lastDrawn=0;
@@ -427,15 +485,15 @@ function drawRail(time){
   if(time-lastDrawn<FRAME_MS)return requestAnimationFrame(drawRail);
   lastDrawn=time;
   const t=now(),old=t-track.seen>3000;
-  $('#rail').hidden=false;$('#dot').setAttribute('cx',20+280*trackPoint(track,t));
-  $('#zone').setAttribute('x',20+280*(track.depth-track.stroke));$('#zone').setAttribute('width',Math.max(2,280*track.stroke));
-  setText($('#railInfo'),old?'No recent position. This is the last known one.':'Live position, a moment later');$('#rail').style.opacity=old?.5:1;
+  $('#rail').hidden=false;$('#dot').style.left=100*trackPoint(track,t)+'%';
+  $('#zone').style.left=100*(track.depth-track.stroke)+'%';$('#zone').style.width=Math.max(1,100*track.stroke)+'%';
+  $('#rail').title=old?'No recent position. This is the last known one.':'Live position, a moment later';$('#rail').style.opacity=old?.5:1;
   drawing=!old;
   if(drawing)requestAnimationFrame(drawRail);
 }
-function stopMotion(){playing=moveAllowed=false;send({stop:true});refresh();}
+function stopMotion(){playing=moveAllowed=false;quiet=0;$('#spot').release();send({stop:true});refresh();}
 $('#stop').onclick=stopMotion;
 window.addEventListener('keydown',e=>{if(e.key==='Escape')stopMotion();});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(playing)stopMotion();moveAllowed=false;});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(playing&&now()>=quiet)stopMotion();playing=moveAllowed=false;quiet=0;$('#spot').release();});
 $('#leave').onclick=end;window.addEventListener('pagehide',end);
 </script></html>

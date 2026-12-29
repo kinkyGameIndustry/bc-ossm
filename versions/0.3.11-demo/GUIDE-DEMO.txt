@@ -1,0 +1,27 @@
+BC OSSM demo 0.3.11 · Bondage Club R135
+
+A separate variant of BC OSSM to show the add-on to a room. It contains everything of the normal add-on plus the Demo tab. Enable only one copy of BC OSSM at a time. Your settings are shared between both.
+
+Start
+1. Connect and calibrate your OSSM and set a low depth, stroke and maximum speed. Everyone in the room can get the controls.
+2. Open OSSM → Demo and choose what guests get. Camera is always off until you turn it on.
+3. Select Start demo, then Bediening → Activate. Stay with the machine and keep the physical emergency stop within reach.
+The demo ends when you leave the room, press STOP, press Escape twice, or reload. Escape once only pauses the machine. Start it again in the next room.
+
+Commands for players, by whisper to you or in the room chat. The answer is always a whisper.
+ossm-link         a private link to control the machine in a browser, without a code
+ossm-link-help    how the page works
+ossm-addon-help   what the add-on does
+ossm-install      how to install the add-on
+Players must leave out the /: the game blocks unknown commands that start with it, and the message never reaches the room. Your own ossm-link in the chat works too. You can use /ossm-link and the others yourself, to try the page or read the texts.
+
+Guests
+A link works for one player, for 5 minutes until the first use and then for up to 30 minutes. It stops working when that player leaves the room or is blocked or ghosted. Up to 8 guests can watch. The first one has the controls; when others wait, turns change after the time you choose. A guest can only end their own movement.
+
+Newcomers get your introduction once per 12 hours. You can change the text or turn it off.
+
+Network camera (RTSP)
+Browsers cannot open RTSP. Install MediaMTX once (brew install mediamtx), download OSSM-camera.command and start it in Terminal with: bash ~/Downloads/OSSM-camera.command. Enter your RTSP address and keep the window open. In the add-on choose Network camera (RTSP) and Test camera. Use an H.264 stream; the second, smaller stream of most cameras works best. The helper is only reachable from this computer and only answers the Bondage Club site.
+
+Privacy
+Connections are direct: every guest can see your IP address and you can see theirs. A VPN hides it. The free PeerJS server brings both together and sees the network addresses, not the video or the controls. Guests can record the video.

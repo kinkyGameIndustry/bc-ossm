@@ -2147,7 +2147,7 @@ function receive(s,raw){
   if(!s.live)return;
   if(m.media)return readBack(s,m.media);
   if(s.chat&&typeof m.text==='string')log('Guest · '+m.text.slice(0,250));
-  if(typeof m.react==='string')return reaction(s.id,m.react);
+  if(typeof m.react==='string')return reaction(s.id,m.react,!!s.external);
   if(s.activeControl)guestCommand(s,m);
 }
 /** A command from a guest who may control. */
@@ -2422,6 +2422,7 @@ $('#allow').onclick=async()=>{
     s.live=true;
     s.activeControl=s.control;s.refresh=0;s.until=now()+1800000;
     $('#verify').hidden=true;tellRights(s);
+    if(s.external)showJoined(s.id);
     disable(['camera','chat','control','inviteManual'],false);
   }catch{if(session===s)endSession('Camera or connection unavailable.');}
 };
@@ -2619,6 +2620,68 @@ $('#roomCamera').onchange=async()=>{
 };
 $('#roomChat').onchange=tellViewers;
 
+// Large animations over the game for what happens through a link. Only the owner sees them, and clicks go through them.
+{
+  const layer=document.createElement('div');
+  layer.id='effects';
+  layer.innerHTML=`<style>
+#effects{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+#joined{position:absolute;top:14%;left:0;right:0;display:grid;gap:14px;justify-items:center}
+.joinCard{position:relative;max-width:min(86vw,760px);padding:22px 46px;text-align:center;color:#fff;background:#111927f2;border:3px solid #80e7cf;border-radius:28px;box-shadow:0 0 70px #80e7cf73,0 18px 60px #000a}
+.joinCard i{position:absolute;inset:-3px;border:3px solid #80e7cf;border-radius:28px;opacity:0}
+.joinCard span{display:block;font-size:clamp(38px,7vmin,72px);line-height:1.15}
+.joinCard b{display:block;font-size:clamp(28px,5vmin,54px);line-height:1.2;overflow-wrap:anywhere}
+.joinCard em{display:block;margin-top:4px;font-style:normal;font-size:clamp(17px,2.6vmin,26px);color:#a6f6e2}
+#bigReact{position:absolute;z-index:1;top:47%;left:50%;transform:translate(-50%,-50%);width:90vw;text-align:center}
+#bigReact span{display:block;font-size:clamp(130px,32vmin,340px);line-height:1.15;filter:drop-shadow(0 10px 30px #000a)}
+#bigReact b{display:inline-block;max-width:100%;padding:8px 26px;font-size:clamp(20px,3.4vmin,36px);color:#fff;background:#111927ee;border:2px solid #80e7cf;border-radius:99px;overflow-wrap:anywhere}
+.floater{position:absolute;bottom:-14vmin;line-height:1;will-change:transform}
+</style><div id="joined" role="status" aria-live="polite"></div>`;
+  $('#cams').after(layer);
+}
+const MAX_FLOATERS=60;
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Fades an element in and out, with its own movement unless the player prefers less motion, and removes it. */
+function flash(el,ms,frames){
+  el.animate(calm()?[{opacity:0},{opacity:1,offset:.1},{opacity:1,offset:.85},{opacity:0}]:frames,{duration:ms,easing:'ease-out',fill:'both'});
+  setTimeout(()=>el.remove(),ms);
+}
+/** Someone opened a link and is connected. */
+function showJoined(id){
+  const card=make('div','',{className:'joinCard'}),icon=make('span','🔗');
+  icon.setAttribute('aria-hidden','true');
+  card.append(icon,make('b',nameOf(id)),make('em','is connected with your link'));
+  const box=$('#joined');box.append(card);while(box.children.length>3)box.firstChild.remove();
+  flash(card,5000,[{opacity:0,transform:'scale(.2)'},{opacity:1,transform:'scale(1.12)',offset:.07},{transform:'scale(.96)',offset:.11},{transform:'scale(1)',offset:.15},
+    {opacity:1,transform:'scale(1)',offset:.9},{opacity:0,transform:'scale(.9) translateY(-40px)'}]);
+  if(!calm())for(const delay of [250,850,1450]){
+    const ring=document.createElement('i');card.append(ring);
+    ring.animate([{opacity:.9,transform:'scale(1)'},{opacity:0,transform:'scale(1.35,1.9)'}],{duration:1200,delay,easing:'ease-out'});
+  }
+}
+/** A heart or a like from someone with a link. */
+function showBigReaction(id,r){
+  const [icon,text]=REACTIONS[r],layer=$('#effects'),big=make('div','',{id:'bigReact'}),picture=make('span',icon);
+  // A new one replaces the last one; the small ones keep floating
+  $('#bigReact')?.remove();
+  big.append(picture,make('b',nameOf(id)+' · '+text));layer.append(big);
+  const at='translate(-50%,-50%) ';
+  flash(big,2800,[{opacity:0,transform:at+'scale(.1)'},{opacity:1,transform:at+'scale(1.15)',offset:.1},{transform:at+'scale(1)',offset:.17},
+    {opacity:1,transform:at+'scale(1)',offset:.78},{opacity:0,transform:at+'translateY(-12vh) scale(1.2)'}]);
+  if(calm())return;
+  picture.animate(r==='heart'?[{transform:'scale(1)'},{transform:'scale(1.14)',offset:.2},{transform:'scale(1)',offset:.45},{transform:'scale(1)'}]:
+    [{transform:'rotate(0)'},{transform:'rotate(-14deg)',offset:.3},{transform:'rotate(8deg)',offset:.65},{transform:'rotate(0)'}],{duration:700,delay:400,iterations:3,easing:'ease-in-out'});
+  const room=MAX_FLOATERS-layer.querySelectorAll('.floater').length;
+  for(let i=0;i<Math.min(18,room);i++){
+    const f=make('span',icon,{className:'floater'}),drift=()=>(Math.random()*16-8)+'vw',turn=()=>(Math.random()*50-25)+'deg';
+    f.setAttribute('aria-hidden','true');f.style.left=Math.random()*94+'%';f.style.fontSize=5+Math.random()*8+'vmin';
+    layer.append(f);
+    const duration=2200+Math.random()*1600,delay=Math.random()*700;
+    f.animate([{opacity:0,transform:'none'},{opacity:1,offset:.12},{opacity:1,transform:`translate(${drift()},-70vh) rotate(${turn()})`,offset:.7},{opacity:0,transform:`translate(${drift()},-115vh) rotate(${turn()})`}],{duration,delay,easing:'ease-out',fill:'both'});
+    setTimeout(()=>f.remove(),duration+delay);
+  }
+}
+
 // Turns, wheel, votes, reactions, access requests and who is here. The host decides; players only send requests.
 const WHEEL_MS=4500,VOTE_MS=30000,QUEUE_MAX=20;
 let queue=[],spin=null,spinCount=0,vote=null,voteCount=0,reacts=[],reactCount=0;
@@ -2790,18 +2853,19 @@ function voteTick(){
 }
 
 // --- Reactions
-function addReaction(from,r){
+function addReaction(from,r,link=false){
   if(!Object.hasOwn(REACTIONS,r))return;
   reacts=[...reacts,{n:++reactCount,from,r}].slice(-4);
-  showReaction(from,r);
+  // Hearts and likes through a link are shown large
+  if(link&&['heart','thumb'].includes(r))showBigReaction(from,r);else showReaction(from,r);
   if(session&&!session.guest&&session.live&&session.dc?.readyState==='open')session.dc.send(JSON.stringify({reaction:{from,r}}));
 }
 /** From a player with access. Slower, Pause and Stop work at once, also outside their turn: they only reduce motion. */
-function reaction(id,r){
+function reaction(id,r,link=false){
   if(typeof r!=='string'||!Object.hasOwn(REACTIONS,r))return;
   const braking=['slower','pause','stop'].includes(r),key=id+(braking?r:'');
   if(now()-(lastReact.get(key)??-9999)<600)return;
-  lastReact.set(key,now());addReaction(id,r);
+  lastReact.set(key,now());addReaction(id,r,link);
   if(!armed)return;
   if(r==='slower'&&value('speed')>2)setRange('speed',Math.max(2,Math.floor(value('speed')*.8)));
   if(r==='pause')halt('Paused by '+nameOf(id)+'. Activate again when you are ready.');
@@ -3187,7 +3251,7 @@ async function outsideCall(m){
       if(outside.get(l.id)!==l)return g.pc.close();
       const old=l.guest;l.guest=g;
       if(old){old.dc?.close();old.pc.close();}
-      seen(l.name+' connected with your link');outsideReady(g);
+      seen(l.name+' connected with your link');showJoined(l.id);outsideReady(g);
       if(outsideStream)g.video?.replaceTrack(outsideStream.getVideoTracks()[0]).catch(()=>{});
     },
   });
@@ -3218,7 +3282,7 @@ function outsideReceive(g,raw){
   if(outside.get(g.id)?.guest!==g||typeof raw!=='string'||raw.length>2000)return;
   let m;try{m=JSON.parse(raw);}catch{return;}
   if(!m)return;
-  if(typeof m.react==='string')return reaction(g.id,m.react);
+  if(typeof m.react==='string')return reaction(g.id,m.react,true);
   guestCommand(g,m);
 }
 async function outsideCameraOpen(){

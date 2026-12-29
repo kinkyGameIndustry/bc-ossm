@@ -1,4 +1,4 @@
-BC OSSM demo 0.3.12 · Bondage Club R135
+BC OSSM demo 0.3.13 · Bondage Club R135
 
 The normal add-on plus a Demo tab: players ask for a link and control your machine from a browser. Use one copy of BC OSSM at a time.
 

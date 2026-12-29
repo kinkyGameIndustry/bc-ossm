@@ -1,6 +1,6 @@
 # BC OSSM · Next Gen
 
-Guide for **beta 0.3.12** and **Bondage Club R135**. The **host** owns the machine. A **guest** uses what the host shares.
+Guide for **beta 0.3.13** and **Bondage Club R135**. The **host** owns the machine. A **guest** uses what the host shares.
 
 > For consenting adults only. Test unloaded and keep a physical emergency stop within reach. Software stops can fail. Tested with a virtual machine, not on real hardware.
 

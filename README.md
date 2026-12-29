@@ -1,4 +1,4 @@
-# BC OSSM · Next Gen beta 0.3.12
+# BC OSSM · Next Gen beta 0.3.13
 
 Links Bondage Club R135 to your own OSSM Next Gen machine. Let the game, the room, friends or people with a private link control it, within your limits.
 
@@ -6,7 +6,7 @@ Links Bondage Club R135 to your own OSSM Next Gen machine. Let the game, the roo
 
 | Version | Beta | Demo |
 | --- | --- | --- |
-| 0.3.12 | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.user.js) · [Guide](versions/0.3.12-beta/README.md) | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-demo/BCOSSM.user.js) · [Guide](versions/0.3.12-demo/README.md) |
+| 0.3.13 | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.13-beta/BCOSSM.user.js) · [Guide](versions/0.3.13-beta/README.md) | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.13-demo/BCOSSM.user.js) · [Guide](versions/0.3.13-demo/README.md) |
 | 0.3.11 | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.11-beta/BCOSSM.user.js) | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.11-demo/BCOSSM.user.js) |
 
 Use one edition at a time. The demo adds a tab to let a room ask for links.

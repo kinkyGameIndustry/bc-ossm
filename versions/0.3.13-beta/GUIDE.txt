@@ -1,4 +1,4 @@
-BC OSSM beta 0.3.12 · Bondage Club R135
+BC OSSM beta 0.3.13 · Bondage Club R135
 
 Links the game to your own OSSM Next Gen machine, and lets people you choose control it. For consenting adults only.
 
@@ -8,7 +8,7 @@ STOP: full stop, and ends sharing, links, camera and chat. Escape: pause. Escape
 The machine also stops when you leave the room, close the page or lose the connection. Nothing starts again until you select Activate.
 
 INSTALL
-Install https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.user.js in Violentmonkey or Tampermonkey. Turn off other copies of BC OSSM and reload R135. Open OSSM at the bottom right, or Preferences → Extensions → BC OSSM.
+Install https://kinkygameindustry.github.io/bc-ossm/versions/0.3.13-beta/BCOSSM.user.js in Violentmonkey or Tampermonkey. Turn off other copies of BC OSSM and reload R135. Open OSSM at the bottom right, or Preferences → Extensions → BC OSSM.
 
 CONNECT
 1. Use the same Wi-Fi as the OSSM. Select Find local OSSM, or open Address or M5 link and paste your M5 link into Key.

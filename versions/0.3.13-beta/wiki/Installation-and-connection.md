@@ -6,7 +6,7 @@ Got a private link? You need nothing: see [the guest page](Guest-page.md).
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/).
 2. **Tampermonkey in Chrome, Edge, Brave or Opera:** open the **Details** of the extension and turn on **Allow User Scripts** (or **Developer mode**).
-3. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.user.js) and confirm. Turn off other copies of BC OSSM.
+3. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.13-beta/BCOSSM.user.js) and confirm. Turn off other copies of BC OSSM.
 4. Reload [Bondage Club R135](https://bondage-europe.com/R135/BondageClub/). **OSSM** is at the bottom right.
 
 No button? Check the address (`/R135/BondageClub/`) and that the script is on.

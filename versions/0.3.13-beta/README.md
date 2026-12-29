@@ -1,6 +1,6 @@
-# BC OSSM 0.3.12 beta
+# BC OSSM 0.3.13 beta
 
-[Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.user.js) in Violentmonkey or Tampermonkey, turn off other copies and reload Bondage Club R135.
+[Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.13-beta/BCOSSM.user.js) in Violentmonkey or Tampermonkey, turn off other copies and reload Bondage Club R135.
 
 - **Short links** for any browser
 - **Send link to everyone who enters** the room, off by default

@@ -662,9 +662,35 @@ function connectMachine({url,key,code},take,tell,onClose){
     // What the machine really does: its safety limits (fractions of the rail) and the pattern state it reports
     let target=null;
     let safety={depth:1,stroke:1,speed:1},reported=null;
+    // Firmware with the feature `together` lets two operate the machine, such as this add-on and an M5 remote: `with` names the other one
+    let shares=false,commanded=0;
     const opened=Date.now();
     let last=opened,ping=0,closed=false,stopping=false;
-    const send=m=>{if(crypto&&ws.readyState===1)ws.send(crypto.encrypt(JSON.stringify(m)));};
+    const send=m=>{
+      if(['set','play','resume','move'].includes(m.type))commanded=Date.now();
+      if(crypto&&ws.readyState===1)ws.send(crypto.encrypt(JSON.stringify(m)));
+    };
+    const mine=m=>m.you||m.operator==='free'||!!m.with;
+    /** The other one of the two changed something: the last change counts, within the maximum speed set here. */
+    function follow(old){
+      if(!machine?.with||!old||manual||Date.now()-commanded<700)return;
+      const pct=v=>Number.isFinite(v)?Math.round(v*100):null,was=(k,own)=>deadline?own:pct(old[k]),change={};
+      const depth=pct(reported.depth),stroke=pct(reported.stroke),sense=pct(reported.sensation);
+      if(depth>=1&&stroke>=1&&(depth!==was('depth',limits?.depth)||stroke!==was('stroke',limits?.stroke))){
+        change.depth=depth;change.stroke=Math.min(stroke,depth);
+        if(deadline)limits={...limits,depth,stroke:change.stroke};
+      }
+      let rate=pct(reported.speed);
+      if(deadline&&rate>limits.max){rate=limits.max;send({type:'set',speed:rate/100});change.limited=true;}
+      if(rate>=1&&rate!==(speed||pct(old.speed)))change.speed=rate;
+      if(sense!==null&&sense!==(speed?feel:pct(old.sensation))){change.sensation=sense;if(speed)feel=sense;}
+      if(Number.isInteger(reported.pattern)&&reported.pattern!==(speed?current:old.pattern)&&patterns.some(p=>p.idx===reported.pattern)){
+        change.pattern=reported.pattern;if(speed)current=reported.pattern;
+      }
+      if(!Object.keys(change).length)return;
+      // Its speed stays until something here asks for another one
+      if(tell({follow:change})===true&&speed&&change.speed)speed=change.speed;
+    }
     function clearMotion(){
       speed=pace=manual=feel=0;started=false;current=target=null;
     }
@@ -685,16 +711,16 @@ function connectMachine({url,key,code},take,tell,onClose){
       retry=retry&&auth&&!stopping;
       try{halt();}catch{}
       if(stopping||auth)error=(error?error+' · ':'')+'Standstill unknown. Verify on the device.';
-      if(error)tell({error,busy,operator:busy&&machine&&!machine.you?machine.operator:null});
+      if(error)tell({error,busy,together:busy&&shares,operator:busy&&machine&&!machine.you?machine.operator:null});
       ws?.close();onClose(retry,busy);
     }
     function still(){
-      return auth&&!stopping&&machine&&machine.moving===false&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&
+      return auth&&!stopping&&machine&&machine.moving===false&&Date.now()-seen<2500&&mine(machine)&&
         (['paused','ready'].includes(machine.state)||machine.fault==='homing_failed');
     }
     const ready=()=>still()&&machine.homed===true&&!machine.fault;
     // Activating needs control of a calibrated machine; the first movement still waits for a standstill
-    const armable=()=>auth&&!stopping&&machine&&Date.now()-seen<2500&&(machine.you||machine.operator==='free')&&machine.homed===true&&!machine.fault;
+    const armable=()=>auth&&!stopping&&machine&&Date.now()-seen<2500&&mine(machine)&&machine.homed===true&&!machine.fault;
     const canHome=()=>still()&&!machine.homed&&!home&&Number.isInteger(none);
     const endTimer=every(150,()=>{
       const now=Date.now();
@@ -706,7 +732,7 @@ function connectMachine({url,key,code},take,tell,onClose){
       // What the device itself says, apart from what was requested here
       const report=machine&&now-seen<2500?{state:reported?.engine??machine.state,moving:machine.moving===true,
         speed:Number.isFinite(reported?.speed)?Math.round(reported.speed*100):null,velocity:now-velocityAt<600?velocity:0}:null;
-      tell({report,operator:!machine||now-seen>3000?'unknown':machine.you?'you':machine.operator,ready:!!armable(),canHome:!!canHome(),state:!auth?'Connecting…':stopping?'Stop requested…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
+      tell({report,operator:!machine||now-seen>3000?'unknown':machine.you||machine.with?'you':machine.operator,with:machine?.with??null,ready:!!armable(),canHome:!!canHome(),state:!auth?'Connecting…':stopping?'Stop requested…':home?'Calibrating…':machine?.homed?machine.state:'Not calibrated'});
     });
     function command(m){
       if(closed)return;
@@ -737,16 +763,21 @@ function connectMachine({url,key,code},take,tell,onClose){
           if(!armable()||deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth||!Number.isInteger(m.minutes)||m.minutes<0||m.minutes>480)
             return finish('Check calibration, standstill, depth and stroke.');
           // 0 minutes: until the owner stops it
-          limits=m;deadline=m.minutes?now+m.minutes*60000+500:Infinity;return;
+          limits=m;deadline=m.minutes?now+m.minutes*60000+500:Infinity;
+          // Both start from the same settings
+          if(machine.with)send({type:'set',depth:m.depth/100,stroke:m.stroke/100});
+          return;
         }
         if(m.type==='limits'){
           // New limits while active: the machine follows them without stopping
           if(!deadline||![m.depth,m.stroke,m.max].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||m.stroke>m.depth)return;
+          if(limits.depth===m.depth&&limits.stroke===m.stroke&&limits.max===m.max)return;
           if(manual&&m.max<2)return stopManual();
           const retarget=manual&&(pace>m.max||limits.depth!==m.depth||limits.stroke!==m.stroke);
           limits={...limits,depth:m.depth,stroke:m.stroke,max:m.max};
           speed=Math.min(speed,m.max);pace=Math.min(pace,m.max);
           if(speed||manual)send({type:'set',depth:m.depth/100,stroke:m.stroke/100,speed:(manual?pace:speed)/100});
+          else if(machine?.with)send({type:'set',depth:m.depth/100,stroke:m.stroke/100});
           // Manual velocity is sampled when the target is submitted.
           if(retarget){
             target=Math.max((m.depth-m.stroke)/100,Math.min(m.depth/100,target));
@@ -774,10 +805,12 @@ function connectMachine({url,key,code},take,tell,onClose){
         if(speed===m.speed&&(!m.speed||want===current&&sense===feel)&&!manual)return;
         if(!m.speed){send({type:'pause'});if(manual)tell({manualDone:true});clearMotion();}
         else if(!speed&&!manual){
-          if(!ready())return;
+          // Started by the other one: this goes on from there
+          const running=machine?.with&&machine.state==='active'&&machine.homed&&!machine.fault&&Date.now()-seen<2500&&!stopping;
+          if(!ready()&&!running)return;
           send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:sense/100});
           // Some v2 engines ignore play for the already selected paused pattern.
-          send(machine.state==='paused'&&machine.pattern===want?{type:'resume'}:{type:'play',pattern:want});
+          if(!running||machine.pattern!==want)send(machine.state==='paused'&&machine.pattern===want?{type:'resume'}:{type:'play',pattern:want});
           current=want;feel=sense;
         }else if(manual||want!==current){
           send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100,speed:m.speed/100,sensation:sense/100});
@@ -806,17 +839,19 @@ function connectMachine({url,key,code},take,tell,onClose){
           patterns=msg.patterns.filter(p=>Number.isInteger(p.idx)&&typeof p.name==='string'&&p.name!=='None').map(p=>({idx:p.idx,name:p.name.slice(0,40),text:typeof p.description==='string'?p.description.trim().slice(0,170):''}));
           tell({patterns,pattern,manual:canMove});
           if(!Number.isInteger(pattern)||!msg.features.includes('machine'))return finish('Unsupported firmware');
-          send({type:'auth',code,take});
+          shares=msg.features.includes('together');
+          send({type:'auth',code,take:take===true,...(take==='together'&&{together:true})});
         }
         if(msg.type==='auth'){
-          if(!msg.ok&&['busy','taken','moving'].includes(msg.reason))return finish('The M5 or another app controls the machine. Select Take over to pause it and control it here.',true);
+          if(!msg.ok&&['busy','taken','moving'].includes(msg.reason))return finish('The M5 or another app controls the machine. '+(!shares?'Select Take over to pause it and control it here.':take==='together'?'Two control it already. Select Take over to pause it and control it alone.':
+            'Select Control together to change it at the same time without a pause, or Take over to pause it and control it alone.'),true);
           if(!msg.ok)return finish('Control unavailable: '+msg.reason);
           auth=true;seen=Date.now();
         }
         // After homing the status carries the measured rail, which replaces the one from hello
         if(msg.type==='status'&&Number.isFinite(msg.minPosition)&&msg.maxPosition>msg.minPosition)rail=[msg.minPosition,msg.maxPosition];
         if(msg.type==='limits'&&[msg.depth,msg.stroke].every(Number.isFinite))safety={depth:msg.depth,stroke:msg.stroke,speed:msg.speed??1};
-        if(msg.type==='state'&&[msg.depth,msg.stroke].every(Number.isFinite))reported=msg;
+        if(msg.type==='state'&&[msg.depth,msg.stroke].every(Number.isFinite)){const old=reported;reported=msg;if(auth)follow(old);}
         if(msg.type==='motion'&&rail&&Number.isFinite(msg.position)){
           velocity=Number.isFinite(msg.velocity)?Math.round(Math.abs(msg.velocity)):0;velocityAt=Date.now();
           // The same sums as the firmware: the depth and stroke it really uses, within its safety limits
@@ -826,20 +861,26 @@ function connectMachine({url,key,code},take,tell,onClose){
         }
         if(msg.type==='machine'){
           if(Number.isInteger(machine?.seq)&&Number.isInteger(msg.seq)&&msg.seq<=machine.seq)return;
+          const joined=msg.with&&!machine?.with;
           machine=msg;seen=Date.now();
+          if(joined&&deadline&&!speed&&!manual)send({type:'set',depth:limits.depth/100,stroke:limits.stroke/100});
           if(stopping&&msg.moving===false&&!msg.fault&&['paused','ready'].includes(msg.state)){
             stopping=false;tell({standstill:true});
           }
           if(home){
-            if(!msg.you&&msg.operator!=='free')return finish('Someone else took control');
+            if(!mine(msg))return finish('Someone else took control');
             if(msg.state==='homing')homing=true;
             if(msg.fault&&(homing||msg.fault!=='homing_failed'))return finish('Calibration failed: '+msg.fault);
             if(msg.homed&&msg.state==='active')send({type:'pause'});
             if(msg.homed&&msg.state==='paused'&&!msg.moving)home=0;
           }
-          if(deadline&&(msg.fault||!msg.homed||(!msg.you&&msg.operator!=='free')))return finish('Machine unavailable');
+          if(deadline&&(msg.fault||!msg.homed||!mine(msg)))return finish('Machine unavailable');
           if(speed&&msg.state==='active')started=true;
-          if(started&&speed&&['paused','ready'].includes(msg.state))return finish('Stopped externally');
+          if(started&&speed&&['paused','ready'].includes(msg.state)){
+            if(!msg.with)return finish('Stopped externally');
+            // The other one stopped it: nothing here starts it again
+            clearMotion();deadline=0;tell({stopped:msg.with});
+          }
         }
         // The OSSM stops by itself after two seconds without a message
         if(auth&&(msg.type==='control'&&msg.state==='lost'||msg.type==='error'&&msg.code==='not_in_control'))return finish('The OSSM lost contact for a moment',false,true);
@@ -1192,7 +1233,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 <div class="row"><button id="apply">Save</button><button id="forget">Forget</button></div>
 </div>
 </details><div data-pages="controls offline" class="row"><button id="connect">Connect</button><button id="arm" class="primary">Activate</button></div>
-<div data-pages="controls offline" class="row"><button id="take" hidden>Take over</button><button id="home" hidden>Calibrate</button></div>
+<div data-pages="controls offline" class="row"><button id="together" hidden>Control together</button><button id="take" hidden>Take over</button><button id="home" hidden>Calibrate</button></div>
 <p id="note" role="status"></p><small id="lastStop" hidden></small>
 <div id="own" hidden><div data-pages="controls" class="grid"><button data-mode="machine">Fuck machine</button><button data-mode="anal">Anal</button><button data-mode="vaginal">Vaginal</button><button data-mode="dick">Dick stroke</button></div>
 <div data-pages="controls" id="ownDrive"><p id="ownWho" class="who"><canvas width="60" height="60" hidden></canvas><span></span></p><p id="linked" hidden></p><p id="ownMotion" class="motion"></p></div><p data-pages="controls" id="seen">No game action detected yet.</p>
@@ -1203,10 +1244,12 @@ section:not(.classic) #sharing{border:0;padding:0}
 <label data-pages="controls">Depth<input id="depth" type="range" min="1" max="100" value="10"><output></output></label>
 <label data-pages="controls">Stroke length<input id="length" type="range" min="1" max="100" value="10"><output></output></label>
 <label data-pages="controls">Max speed<input id="speed" type="range" min="1" max="100" value="10"><output></output></label>
+<small data-pages="controls">The limit for everyone. Links, players and the in-game fuck machine choose their own speed up to here.</small>
 <label data-pages="controls">Duration<input id="duration" type="range" min="1" max="60" value="2"><output></output></label>
 <label data-pages="controls">Stay active for<select id="minutes"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="360">6 hours</option><option value="480">8 hours</option><option value="0">Until I stop it</option></select></label>
+<label data-pages="controls patterns">Your speed<input id="ownSpeed" type="range" min="1" max="100" value="10"><output></output></label>
 <div data-pages="controls patterns" class="row"><button id="ownPlay" class="primary">Start pattern</button><button id="ownStop">Stop motion</button></div>
-<div data-pages="controls" class="spot"><b>Manual position</b><p id="ownSpotNote" class="holdNote"></p><div id="ownSpot" class="stick"></div><small>Left is out, right is deep. 0% and 100% are the ends of your own stroke. The machine follows at your maximum speed. While you hold it still, no pattern or other player can move it. 3 seconds after you let go, the pattern goes on. Stop motion prevents that.</small></div>
+<div data-pages="controls" class="spot"><b>Manual position</b><p id="ownSpotNote" class="holdNote"></p><div id="ownSpot" class="stick"></div><small>Left is out, right is deep. 0% and 100% are the ends of your own stroke. The machine follows at Your speed. While you hold it still, no pattern or other player can move it. 3 seconds after you let go, the pattern goes on. Stop motion prevents that.</small></div>
 <button data-pages="controls" id="try">Test movement for 1 second</button>
 <details data-pages="patterns" id="profiles" hidden><summary>Saved profiles</summary><select id="profile" aria-label="Profile"></select>
 <div class="row"><button id="loadProfile">Load</button><button id="deleteProfile">Delete</button></div>
@@ -1429,6 +1472,9 @@ for(const input of ui.querySelectorAll('main [type=range],#shared [type=range],#
   show();input.oninput=()=>{
     show();
     if(input.id==='duration')return;
+    // Your own speed never goes past the maximum
+    if(value('ownSpeed')>value('speed')){$('#ownSpeed').value=$('#speed').value;$('#ownSpeed').nextElementSibling.textContent=$('#ownSpeed').value+'%';}
+    if(input.id==='ownSpeed')return;
     // The stroke never goes past the depth
     if(value('length')>value('depth')){$('#length').value=$('#depth').value;$('#length').nextElementSibling.textContent=$('#length').value+'%';}
     if(armed)transmit({type:'limits',depth:value('depth'),stroke:value('length'),max:value('speed')});
@@ -1500,7 +1546,7 @@ $('#surprise').onclick=()=>{
 const chosenPattern=()=>Number.isInteger(Number($('#pattern').value))&&$('#pattern').value!==''?Number($('#pattern').value):undefined;
 // Remote pulses are independent of game actions, including when both use the same mode.
 const remotePulses=new Map();
-let special=null,manualOwner=null,manualUntil=0,activation=0,activatedAt=0;
+let special=null,manualOwner=null,manualUntil=0,activation=0,activatedAt=0,manualSpeed=0;
 function resetRemote(){
   ownPlaying=false;manualOwner=null;manualUntil=0;remotePulses.clear();nextMove.clear();$('#ownSpot').release();
 }
@@ -1513,13 +1559,25 @@ function remotePulse(id,kind,factor,ms,mode){
 function strengthAt(time){
   return time<manualUntil?0:wantedAt(time);
 }
-/** The same without looking at a held manual position. */
+/** The highest speed someone chose, in percent, and the highest part of the maximum from game actions and special modes, which have no speed of their own. */
+function asked(time){
+  const going=list=>list.filter(p=>p.end>time).map(p=>p.factor),{test,...actions}=pulses,machine=modes.has('machine'),mode=game.items?.special;
+  return {chosen:Math.max(0,machine&&!mode?game.items.machine*100:0,test?.end>time?value('ownSpeed'):0,...going([...remotePulses.values()]).map(f=>f*100)),
+    part:Math.max(0,machine&&mode?special?.level??0:0,...going(Object.values(actions)))};
+}
+/** The same without looking at a held manual position. Nothing goes past the maximum. */
 function wantedAt(time){
   if(armed<=time)return 0;
-  let strength=!modes.has('machine')?0:game.items.special?special?.level??0:game.items.machine;
-  for(const p of Object.values(pulses))if(p.end>time)strength=Math.max(strength,p.factor);
-  for(const p of remotePulses.values())if(p.end>time)strength=Math.max(strength,p.factor);
-  return strength;
+  const {chosen,part}=asked(time),max=value('speed');
+  return Math.min(max,Math.round(Math.max(chosen,part*max)));
+}
+/** The maximum from which slowing down is felt at once: the chosen speed of now if that is lower. */
+function speedNow(){
+  const max=value('speed'),time=now();
+  if(armed<=time)return max;
+  if(time<manualUntil)return Math.min(max,manualSpeed);
+  const {chosen,part}=asked(time);
+  return chosen&&chosen>=part*max?Math.min(max,Math.round(chosen)):max;
 }
 function manualMove(position,power,who){
   if(armed<=now()||!socket||!canManual||!Number.isFinite(position)||position<0||position>1||!Number.isInteger(power)||power<1||power>100)return;
@@ -1528,12 +1586,12 @@ function manualMove(position,power,who){
   if(value('speed')<2){remoteStop(who);return seen('Manual movement requires a maximum speed of at least 2%.');}
   // What was playing waits; see strengthAt
   remotePulses.delete(who);
-  const accepted=transmit({type:'move',position,speed:Math.max(2,Math.round(power/100*value('speed')))});
+  const speed=Math.max(2,Math.min(power,value('speed'))),accepted=transmit({type:'move',position,speed});
   if(!accepted){
     if(manualOwner===null&&!strengthAt(now()))transmit({type:'cancel'});
     return seen('Manual command skipped. Wait for standstill and try again.');
   }
-  manualOwner=who;manualUntil=now()+HOLD_MS;
+  manualOwner=who;manualSpeed=speed;manualUntil=now()+HOLD_MS;
   seen('Manual control by '+(who===game.me?'you':named(who))+' · '+Math.round(position*100)+'%');
 }
 /** gently: someone else's turn or a guest who left. A manual move then ends by itself, because cancelling it halfway switches off the machine. */
@@ -1571,12 +1629,14 @@ const OPERATORS={you:'You',free:'Nobody',m5:'M5 remote',ble:'Bluetooth remote',v
 function transmit(data){
   if(socket)try{return socket.command({...data,time:Date.now()});}catch{socket?.close();}
 }
+// Who operates the machine together with this add-on, and whether to come back that way after a lost connection
+let otherOne=null,joint=false;
 let retryAt=0,retryUntil=0,retries=0;
 function cancelRetry(){retryAt=retryUntil=retries=0;}
 /** The connection ended. After a loss it comes back by itself, with sharing and guests kept; the machine itself stays inactive. */
 function disconnect(lost,busy){
   if(armed)lastStop('Connection interrupted');
-  socket=null;drive=canHome=false;report=null;
+  socket=null;drive=canHome=false;report=otherOne=null;
   armed=0;pulses={};resetRemote();
   live=null;machineConnected(false);overlay.clear();
   if(session?.activeControl)session.refresh=0;
@@ -1592,17 +1652,31 @@ $('#connect').onclick=()=>{
   connect(false);
 };
 $('#take').onclick=()=>{if(!socket)connect(true);};
+$('#together').onclick=()=>{if(!socket)connect('together');};
 $('#home').onclick=()=>{
   if(!canHome)return;
   if(confirmHome<now()){confirmHome=now()+6000;return note('The rail moves over its full length. Is it clear, without attachment or body contact? Click again to start.');}
   confirmHome=0;note('Calibrating. STOP or Escape stops it.');transmit({type:'home'});
 };
 function connect(take){
-  $('#take').hidden=true;operator=null;cancelRetry();
+  $('#take').hidden=$('#together').hidden=true;operator=otherOne=null;joint=take==='together';cancelRetry();
   try{if(!credentials||$('#secret').value||$('#pin').value)saveSettings();}
   catch(e){$('#settings').open=true;selectPage('shared');return note(e.message);}
   machineState='Connecting…';
   openMachine(take);
+}
+/** The other one that operates the machine changed something there: the sliders here show it, without sending it back. */
+function followOther(m){
+  const show=(id,v)=>{const input=$('#'+id);if(!Number.isFinite(v)||value(id)===v)return;input.value=String(v);if(id==='sensation')showFeel(input);else input.nextElementSibling.textContent=input.value+'%';};
+  show('depth',m.depth);show('length',m.stroke);show('sensation',m.sensation);
+  if(m.pattern!==undefined)choosePattern(m.pattern);
+  if(m.depth)showOwn();
+  const who=OPERATORS[otherOne]??OPERATORS.app;
+  if(m.limited)seen(who+' reached your max speed of '+value('speed')+'%.');
+  // The speed of the game or a guest is theirs: only your own pattern follows
+  if(m.speed===undefined||!ownPlaying||now()<manualUntil||m.speed>value('speed'))return false;
+  show('ownSpeed',m.speed);remotePulse(game.me,'play',m.speed/100,600);requested=strengthAt(now());
+  return requested===m.speed;
 }
 function openMachine(take){
   retryAt=0;
@@ -1621,9 +1695,16 @@ function openMachine(take){
       return showOwn(true);
     }
     if(m.patterns){machineChoice='';patternList=m.patterns;fillPatterns($('#pattern'),m.patterns,pattern??m.pattern);canManual=m.manual;return;}
-    if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;return;}
+    if(m.error){operator=m.operator;note(m.error);$('#take').hidden=!m.busy;$('#together').hidden=!m.together;return;}
+    if(m.follow)return followOther(m.follow);
+    if(m.stopped){halt('Paused by '+(OPERATORS[m.stopped]??OPERATORS.app)+'. Select Activate to go on.');return;}
     if(retryUntil&&m.state!=='Connecting…'){cancelRetry();note('Connected again. Calibrate if asked, then select Activate.');}
-    report=m.report;machineState=retryUntil?'Reconnecting…':m.state;operator=m.operator;drive=m.ready;canHome=m.canHome;
+    report=m.report;machineState=retryUntil?'Reconnecting…':m.state;operator=m.operator;
+    if(m.with!==otherOne){
+      if(m.with){joint=true;note((OPERATORS[m.with]??OPERATORS.app)+' controls the OSSM together with you. The last change counts, up to your max speed.');}
+      otherOne=m.with;
+    }
+    drive=m.ready;canHome=m.canHome;
   },disconnect);
 }
 /** The limits as set here, within the safety limits of the machine. The machine itself still reports older ones until it is activated. */
@@ -1842,10 +1923,10 @@ sensationSender('guestSensation',120,()=>session?.active&&session,(s,sensation)=
 $('#ownPlay').onclick=()=>{
   if(!armed)return note('Click Activate first.');
   manualOwner=null;manualUntil=0;
-  ownPlaying=true;remotePulse(game.me,'play',1,600);seen('Your pattern is playing.');
+  ownPlaying=true;remotePulse(game.me,'play',value('ownSpeed')/100,600);seen('Your pattern is playing.');
 };
 $('#ownStop').onclick=()=>remoteStop(game.me);
-const ownMove=paced(60,started=>{if(armed&&activation===started)manualMove(value('ownSpot')/100,100,game.me);});
+const ownMove=paced(60,started=>{if(armed&&activation===started)manualMove(value('ownSpot')/100,value('ownSpeed'),game.me);});
 $('#ownSpot').oninput=()=>{
   ownMove.cancel();
   if(!armed)return note('Click Activate first.');
@@ -1856,7 +1937,7 @@ const showProfiles=on=>{$('#profiles').hidden=!on;};
 showProfiles(remember('showProfiles',showProfiles).checked);
 remember('showSpecials');
 // Saved profiles never start anything: loading always pauses first
-const PROFILES='bcossm.v5.profiles',PROFILE_RANGES=['depth','length','speed','duration','sensation'];
+const PROFILES='bcossm.v5.profiles',PROFILE_RANGES=['depth','length','speed','ownSpeed','duration','sensation'];
 let profiles=storedList(PROFILES,p=>typeof p?.name==='string',20);
 function storeProfiles(chosen=''){
   if(!store(PROFILES,JSON.stringify(profiles)))note('This browser does not allow saving.');
@@ -1888,7 +1969,9 @@ $('#loadProfile').onclick=()=>{
   halt('Profile “'+p.name+'” loaded. Check it and select Activate.');
   for(const id of PROFILE_RANGES){
     const input=$('#'+id);
-    if(Number.isFinite(p[id]))setRange(id,Math.min(Number(input.max),Math.max(Number(input.min),p[id])));
+    // Older profiles played at the maximum
+    const v=p[id]??(id==='ownSpeed'?p.speed:undefined);
+    if(Number.isFinite(v))setRange(id,Math.min(Number(input.max),Math.max(Number(input.min),v)));
   }
   if(hasOption($('#minutes'),String(p.minutes))){$('#minutes').value=String(p.minutes);$('#minutes').onchange();}
   const known=patternList.find(x=>x.name===p.pattern);
@@ -2040,7 +2123,7 @@ function tick(){
     // The explanations are long and rarely change
     if(session.toldPatterns!==patternList){session.toldPatterns=patternList;session.dc.send(JSON.stringify({patterns:patternList}));}
   }
-  if(retryAt&&time>=retryAt&&!socket)openMachine(false);
+  if(retryAt&&time>=retryAt&&!socket)openMachine(joint?'together':false);
   extension.tick(time,apart);outsideTick(time);mediaTick();
   if(armed){
     const current=game.items;
@@ -2050,14 +2133,13 @@ function tick(){
     }
     previous=current;
   }
-  if(ownPlaying){if(armed)remotePulse(game.me,'play',1,600);else ownPlaying=false;}
+  if(ownPlaying){if(armed)remotePulse(game.me,'play',value('ownSpeed')/100,600);else ownPlaying=false;}
   followMachinePattern();
   // Starts again after a pause, so Escalate never returns at full speed
   const mode=armed&&modes.has('machine')?game.items?.special:'';
   if(mode&&special?.mode!==mode)seen('In-game fuck machine · '+mode+': '+SPECIALS[mode]);
   special=mode?specialStep(special,mode,time):null;
-  const strength=strengthAt(time);
-  requested=Math.round(strength*value('speed'));
+  requested=strengthAt(time);
   transmit({type:'tick',speed:requested,pattern:chosenPattern(),sensation:value('sensation')});
   setText($('#connect'),socket?'Disconnect':'Connect');
   // The red STOP is for the player with the machine; others stop with Stop motion
@@ -2072,7 +2154,7 @@ function tick(){
   setText($('#hostSpotNote'),holdText($('#hostSpot'),hostQuiet-time,hostPlaying));setText($('#guestSpotNote'),holdText($('#guestSpot'),guestQuiet-time,guestPlaying));
   if(session&&!session.guest&&session.live&&session.dc?.readyState==='open'){const track=takeTrack('guest');if(track)session.dc.send(JSON.stringify({track}));}
   const op=$('#operator');op.hidden=!operator;
-  if(operator){setText(op.querySelector('b'),OPERATORS[operator]??OPERATORS.app);op.classList.toggle('you',operator==='you');op.classList.toggle('other',!['you','free','unknown'].includes(operator));}
+  if(operator){setText(op.querySelector('b'),(OPERATORS[operator]??OPERATORS.app)+(otherOne?' + '+(OPERATORS[otherOne]??OPERATORS.app):''));op.classList.toggle('you',operator==='you');op.classList.toggle('other',!['you','free','unknown'].includes(operator));}
   $('#home').hidden=!canHome;setText($('#shareRoom'),sharing?'Stop sharing':'Start sharing');
   setText($('#arm'),armed?'Pause':'Activate');
   if(socket){
@@ -2867,7 +2949,8 @@ function reaction(id,r,link=false){
   if(now()-(lastReact.get(key)??-9999)<600)return;
   lastReact.set(key,now());addReaction(id,r,link);
   if(!armed)return;
-  if(r==='slower'&&value('speed')>2)setRange('speed',Math.max(2,Math.floor(value('speed')*.8)));
+  // From the speed of now, which can be far below the maximum
+  if(r==='slower'&&speedNow()>2)setRange('speed',Math.max(2,Math.floor(speedNow()*.8)));
   if(r==='pause')halt('Paused by '+nameOf(id)+'. Activate again when you are ready.');
   if(r==='stop')halt('Stopped by '+nameOf(id),true);
 }
@@ -3071,7 +3154,8 @@ function compactItems(){
   if(socket)return [
     {text:armed?'⏸ Pause':'▶ Activate',title:armed?'Pause the machine':'Activate: allow the machine to move',kind:'main',run:press('arm')},
     {text:ownPlaying?'Stop motion':'Start pattern',title:ownPlaying?'Stop your own pattern':'Start the chosen pattern',disabled:!armed,run:press(ownPlaying?'ownStop':'ownPlay')},
-    {text:'−',title:'Lower maximum speed by 5%',run:nudge('speed',-5)},{text:'+',title:'Raise maximum speed by 5%',run:nudge('speed',5)},
+    ...(ownPlaying?[{text:'−',title:'Lower your speed by 5%',run:nudge('ownSpeed',-5)},{text:'+',title:'Raise your speed by 5%, up to the maximum',run:nudge('ownSpeed',5)}]:
+      [{text:'−',title:'Slow down: maximum 5% below the speed of now',run:()=>setRange('speed',speedNow()-5)},{text:'+',title:'Raise maximum speed by 5%',run:nudge('speed',5)}]),
     {text:'🎲',title:'Surprise me: random favorite pattern',run:press('surprise')},
     {text:'STOP',title:'Stop the machine and end sharing',kind:'stop',run:()=>stop()}];
   const s=chosenShare();

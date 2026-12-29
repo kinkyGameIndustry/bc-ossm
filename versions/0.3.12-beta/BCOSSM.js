@@ -4,7 +4,7 @@ if(!['https://bondage-europe.com','https://www.bondage-europe.com'].includes(loc
 if(typeof GameReadyState==='undefined')return alert('Open Bondage Club R135 first.');
 await GameReadyState.load;
 if(document.getElementById('bcossm'))return;
-const VERSION='0.3.12-beta',BUILD='2026-12-29.4fde';
+const VERSION='0.3.12-beta',BUILD='2026-12-29.8f82';
 const mod=bcModSdk.registerMod({name:'BCOSSM',fullName:'BC OSSM · Next Gen',version:VERSION});
 const ICON='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cg%20stroke%3D%22%2310131c%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2063h92v10H18z%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M3%2060l13-5v26L3%2076z%22%20fill%3D%22%2377839a%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Crect%20x%3D%22104%22%20y%3D%2250%22%20width%3D%228%22%20height%3D%2236%22%20rx%3D%222%22%20fill%3D%22%23aab4c3%22%2F%3E%3Cpath%20d%3D%22M112%2058h13v20h-13z%22%20fill%3D%22%2377839a%22%2F%3E%3Cpath%20d%3D%22M116.500%2058v20M121%2058v20%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M43%209h42q6%200%207%206l7%2053q2%2019-13%2030L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098Q27%2087%2029%2068l7-53q1-6%207-6z%22%20fill%3D%22%237c3aed%22%2F%3E%3Cpath%20d%3D%22M34%2090h60q-3%205-8%208L76%20117q-2%203-6%203H58q-4%200-6-3L42%2098q-5-3-8-8z%22%20fill%3D%22%234c1d95%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M44%2017h40%22%20stroke%3D%22%23c4b5fd%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23a78bfa%22%2F%3E%3Cpath%20d%3D%22M60.500%20103h7%22%20stroke%3D%22%2310131c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M50%2053h28m-6-7%207%207-7%207M78%2053H50m6-7-7%207%207%207%22%20fill%3D%22none%22%20stroke%3D%22%2380e7cf%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E';
 /** Repeats fn, also at full pace while the tab is hidden: browsers slow down page timers there, but not those of a worker. */
@@ -1412,7 +1412,7 @@ section:not(.classic) #sharing{border:0;padding:0}
 <label>Let my M5 edit limits<input type="checkbox" id="remoteLimits" checked></label>
 <small>Also lets the M5 take over.</small>
 <label title="The radio signal is not encrypted">Send unread count to M5<input type="checkbox" id="privateM5"></label>
-<label>Guest chat on my overlay<input type="checkbox" id="directChat" checked></label>
+<label title="Room chat and messages from guests">Messages on my overlay<input type="checkbox" id="directChat" checked></label>
 <label>Whispers on my overlay<input type="checkbox" id="whispers"></label>
 <label>Stream mode · hide private text<input type="checkbox" id="streamMode"></label>
 <label>Sound in this browser<input type="checkbox" id="privateAudio"></label>
@@ -2386,7 +2386,7 @@ function receive(s,raw){
   if(!s.live)return;
   if(m.media)return readBack(s,m.media);
   if(s.chat&&typeof m.text==='string'){log('Guest · '+m.text.slice(0,250));privateMessage(s.id,m.text,'directChat');}
-  if(typeof m.react==='string')return reaction(s.id,m.react,!!s.external);
+  if(typeof m.react==='string')return reaction(s.id,m.react);
   if(s.activeControl)guestCommand(s,m);
 }
 /** A command from a guest who may control. */
@@ -2750,7 +2750,7 @@ async function addViewer(id){
       if(!roomOffer().chat)return;
       if(typeof m?.text!=='string'||!m.text.trim())return;
       const line=nameOf(id)+' · '+m.text.slice(0,250);
-      roomLog(line,'#hostLog');
+      roomLog(line,'#hostLog');privateMessage(id,m.text,'directChat','Room chat · '+named(id));
       for(const [other,o] of viewers)if(other!==id&&allowed(other)&&o.dc?.readyState==='open')o.dc.send(JSON.stringify({text:line}));
     };
     const data=await packed(pc,'offer');
@@ -2775,7 +2775,12 @@ async function watchOffer(id,body){
         if(!$('#roomVideo').hidden)$('#roomVideo').play().catch(()=>{});
         roomLog((w.told?'Now shared by ':'Connected to ')+nameOf(id)+' · '+([w.camera&&'camera',w.mic&&'sound',w.chat&&'chat'].filter(Boolean).join(' and ')||'nothing'));w.told=true;
       }
-      if(w.chat&&typeof d.text==='string')roomLog(d.text.slice(0,300));
+      if(w.chat&&typeof d.text==='string'){
+        roomLog(d.text.slice(0,300));
+        // The line starts with who wrote it; the number behind the name is not for over the game
+        const [,name,text]=d.text.match(/^(.{1,60}?)(?: #\d+)? · ([^]+)$/)??[,named(id),d.text];
+        privateMessage(id,text,'directChat','Room chat · '+name);
+      }
     };
     w.dc.onclose=()=>{if(watching===w)leaveRoom();};
   };
@@ -2864,7 +2869,7 @@ $('#roomCamera').onchange=async()=>{
 };
 $('#roomChat').onchange=tellViewers;
 
-// Large animations over the game for what happens through a link. Only the owner sees them, and clicks go through them.
+// Large animations over the game: a new guest, hearts and likes. Clicks go through them.
 {
   const layer=document.createElement('div');
   layer.id='effects';
@@ -2877,8 +2882,8 @@ $('#roomChat').onchange=tellViewers;
 .joinCard b{display:block;font-size:clamp(28px,5vmin,54px);line-height:1.2;overflow-wrap:anywhere}
 .joinCard em{display:block;margin-top:4px;font-style:normal;font-size:clamp(17px,2.6vmin,26px);color:#a6f6e2}
 #bigReact{position:absolute;z-index:1;top:47%;left:50%;transform:translate(-50%,-50%);width:90vw;text-align:center}
-#bigReact span{display:block;font-size:clamp(130px,32vmin,340px);line-height:1.15;filter:drop-shadow(0 10px 30px #000a)}
-#bigReact b{display:inline-block;max-width:100%;padding:8px 26px;font-size:clamp(20px,3.4vmin,36px);color:#fff;background:#111927ee;border:2px solid #80e7cf;border-radius:99px;overflow-wrap:anywhere}
+#bigReact span{display:block;font-size:clamp(200px,62vmin,900px);line-height:1.05;filter:drop-shadow(0 10px 30px #000a)}
+#bigReact b{display:block;font-size:clamp(34px,7.5vmin,96px);line-height:1.15;color:#fff;-webkit-text-stroke:.14em #000c;paint-order:stroke fill;text-shadow:0 4px 18px #000;overflow-wrap:anywhere}
 .floater{position:absolute;bottom:-14vmin;line-height:1;will-change:transform}
 </style><div id="joined" role="status" aria-live="polite"></div>`;
   $('#cams').after(layer);
@@ -2903,12 +2908,12 @@ function showJoined(id){
     ring.animate([{opacity:.9,transform:'scale(1)'},{opacity:0,transform:'scale(1.35,1.9)'}],{duration:1200,delay,easing:'ease-out'});
   }
 }
-/** A heart or a like from someone with a link. */
+/** A heart or a like: large, without a background, with who sent it. */
 function showBigReaction(id,r){
-  const [icon,text]=REACTIONS[r],layer=$('#effects'),big=make('div','',{id:'bigReact'}),picture=make('span',icon);
+  const [icon]=REACTIONS[r],layer=$('#effects'),big=make('div','',{id:'bigReact'}),picture=make('span',icon);
   // A new one replaces the last one; the small ones keep floating
   $('#bigReact')?.remove();
-  big.append(picture,make('b',nameOf(id)+' · '+text));layer.append(big);
+  big.append(picture,make('b',id===game.me?'You':named(id)));layer.append(big);
   const at='translate(-50%,-50%) ';
   flash(big,2800,[{opacity:0,transform:at+'scale(.1)'},{opacity:1,transform:at+'scale(1.15)',offset:.1},{transform:at+'scale(1)',offset:.17},
     {opacity:1,transform:at+'scale(1)',offset:.78},{opacity:0,transform:at+'translateY(-12vh) scale(1.2)'}]);
@@ -2918,7 +2923,7 @@ function showBigReaction(id,r){
   const room=MAX_FLOATERS-layer.querySelectorAll('.floater').length;
   for(let i=0;i<Math.min(18,room);i++){
     const f=make('span',icon,{className:'floater'}),drift=()=>(Math.random()*16-8)+'vw',turn=()=>(Math.random()*50-25)+'deg';
-    f.setAttribute('aria-hidden','true');f.style.left=Math.random()*94+'%';f.style.fontSize=5+Math.random()*8+'vmin';
+    f.setAttribute('aria-hidden','true');f.style.left=Math.random()*94+'%';f.style.fontSize=7+Math.random()*12+'vmin';
     layer.append(f);
     const duration=2200+Math.random()*1600,delay=Math.random()*700;
     f.animate([{opacity:0,transform:'none'},{opacity:1,offset:.12},{opacity:1,transform:`translate(${drift()},-70vh) rotate(${turn()})`,offset:.7},{opacity:0,transform:`translate(${drift()},-115vh) rotate(${turn()})`}],{duration,delay,easing:'ease-out',fill:'both'});
@@ -3099,22 +3104,21 @@ function voteTick(){
 }
 
 // --- Reactions
-function addReaction(from,r,link=false){
+function addReaction(from,r){
   if(!Object.hasOwn(REACTIONS,r))return;
   reacts=[...reacts,{n:++reactCount,from,r}].slice(-4);
   if(from!==game.me&&['heart','thumb'].includes(r))m5Tell('like',from,r);
-  // Hearts and likes through a link are shown large
-  if(link&&['heart','thumb'].includes(r))showBigReaction(from,r);else showReaction(from,r);
+  showReaction(from,r);
   if(session&&!session.guest&&session.live&&session.dc?.readyState==='open')session.dc.send(JSON.stringify({reaction:{from,r}}));
 }
 /** From the speed of now, which can be far below the maximum. */
 function slower(){if(speedNow()>2)setRange('speed',Math.max(2,Math.floor(speedNow()*.8)));}
 /** From a player with access. Slower, Pause and Stop work at once, also outside their turn: they only reduce motion. */
-function reaction(id,r,link=false){
+function reaction(id,r){
   if(typeof r!=='string'||!Object.hasOwn(REACTIONS,r))return;
   const braking=['slower','pause','stop'].includes(r),key=id+(braking?r:'');
   if(now()-(lastReact.get(key)??-9999)<600)return;
-  lastReact.set(key,now());addReaction(id,r,link);
+  lastReact.set(key,now());addReaction(id,r);
   if(override&&r==='stop')halt('Stopped by '+nameOf(id),true);
   if(!armed)return;
   if(r==='slower')slower();
@@ -3122,6 +3126,7 @@ function reaction(id,r,link=false){
   if(r==='stop')halt('Stopped by '+nameOf(id),true);
 }
 function showReaction(from,r){
+  if(['heart','thumb'].includes(r))return showBigReaction(from,r);
   const [icon,text]=REACTIONS[r],line=make('p',icon+' '+(from===game.me?'You':nameOf(from))+' · '+text),box=$('#toasts');
   box.append(line);while(box.children.length>4)box.firstChild.remove();
   setTimeout(()=>line.remove(),4000);
@@ -3589,13 +3594,17 @@ $('#revokeLinks').onclick=()=>{roomLinksEnd();outsideStop();outsideTell('All lin
 function outsideReady(g){
   if(!guestOpen(g))return;
   const rights=outsideRights();
-  g.dc.send(JSON.stringify({ready:true,chat:false,control:rights.patterns||rights.manual,camera:!!outsideStream}));
+  g.dc.send(JSON.stringify({ready:true,chat:$('#directChat').checked,control:rights.patterns||rights.manual,camera:!!outsideStream}));
 }
 function outsideReceive(g,raw){
   if(outside.get(g.id)?.guest!==g||typeof raw!=='string'||raw.length>2000)return;
   let m;try{m=JSON.parse(raw);}catch{return;}
   if(!m)return;
-  if(typeof m.react==='string')return reaction(g.id,m.react,true);
+  if(typeof m.react==='string')return reaction(g.id,m.react);
+  if(typeof m.text==='string'){
+    if(now()-(g.wrote??-9999)<300)return;
+    g.wrote=now();return privateMessage(g.id,m.text,'directChat','Message · '+named(g.id));
+  }
   guestCommand(g,m);
 }
 async function outsideCameraOpen(){
@@ -3783,7 +3792,7 @@ function m5Tell(t,id,kind){
   m5Events.push(length=>({t,name:m5Name(id,length),kind}));
 }
 const m5Sharing=()=>sharing||!!roomLinks||!!session&&!session.guest||outside.size>0;
-// After a STOP it takes a moment before this side may operate again: the M5 keeps its unsent limits meanwhile
+// After a STOP it takes a moment before this side may operate again: the M5 can still set limits meanwhile
 const M5_SETTLE=4000;
 let m5DriveAt=-Infinity;
 let m5Session,m5Revision,m5Key,m5Likes,m5Hearts,m5LiveAt,m5Acks=[],m5Override=null;
@@ -3795,7 +3804,8 @@ function m5Reset(){
 m5Reset();
 function m5Limits(){
   const d=value('depth'),l=value('length'),s=value('speed');
-  const key=[d,l,s,activation,!!armed,$('#remoteLimits').checked].join();
+  // Only what the M5 shows: Activate or STOP must not refuse a turn that is on its way
+  const key=[d,l,s,$('#remoteLimits').checked].join();
   if(key!==m5Key){m5Key=key;m5Revision++;}
   return {d,l,s};
 }
@@ -3852,17 +3862,24 @@ function m5Edit(m){
   };
   if(m.v!==m5Revision)return reply('changed');
   if(!$('#remoteLimits').checked||!room()||!report||!socket)return reply('locked');
-  if(!drive)return reply(now()-m5DriveAt<M5_SETTLE?'pause':'locked');
+  if(!drive&&now()-m5DriveAt>=M5_SETTLE)return reply('locked');
   const {s,d,l}=m;
   if(![s,d,l].every(n=>Number.isInteger(n)&&n>=1&&n<=100)||l>d)return reply('invalid');
-  // A range change can move a manual target. Higher caps could revive an existing request.
-  // Both are staged only while inactive and after a confirmed standstill.
-  if((d!==old.d||l!==old.l||s>old.s)&&(armed||report.moving||!['ready','paused','stopped','idle'].includes(report.state)))return reply('pause');
   if((s>old.s||d>old.d||d-l<old.d-old.l)&&m.confirm!==true)return reply('confirm');
   if(armed&&s<2&&live?.manual)return reply('pause');
+  // The same as moving the sliders here: while active the machine follows without stopping, and nothing starts
   $('#depth').value=d;$('#length').value=l;showValue('depth');showValue('length');
   setRange('speed',s);showOwn();m5Limits();
   seen('Limits set by M5.');reply('ok');
+}
+/** A pattern chosen on the M5: the same as choosing it here. It starts nothing. */
+function m5Pattern(m){
+  if(!m5Known(m))return;
+  if(!$('#remoteLimits').checked||!room()||!socket||override||!drive&&now()-m5DriveAt>=M5_SETTLE)return m5Reply(m.id,'locked');
+  const p=patternList.find(p=>p.name===m.name);
+  if(!p)return m5Reply(m.id,'invalid');
+  if(p.idx!==chosenPattern()){choosePattern(p.idx);seen('Pattern set by M5: '+p.name);}
+  m5Reply(m.id,'ok');
 }
 function m5State(time){
   m5StateAt=time;
@@ -3889,6 +3906,7 @@ function m5Receive(m){
   if(!m||typeof m!=='object')return;
   if(m.t==='limits')return m5Edit(m);
   if(m.t==='override')return m5Takes(m);
+  if(m.t==='pattern')return m5Pattern(m);
   if(m.t==='hello'){m5LiveAt=-Infinity;m5StateAt=-Infinity;for(const id of m5Asked.keys())m5Asked.set(id,-Infinity);}
   if(m.t==='slower'&&armed){slower();seen('Slower, by M5.');}
   if(m.t==='skip'&&turn){newTurn(null);seen('Turn skipped by M5.');}
@@ -4178,14 +4196,17 @@ function clearPrivate(){
   privateCount=0;privateSender=null;hidePrivate();
   $('#privateClear').hidden=true;
 }
-function privateMessage(from,raw,source){
-  if(!$('#'+source).checked||!eligible(from)||from===game.me||typeof raw!=='string'||scope!==room())return;
+/** Someone with a link may be outside the room. */
+const canWrite=id=>outside.has(id)||eligible(id)&&room()===scope;
+/** Shows a message over the game, with `title` above it. */
+function privateMessage(from,raw,source,title='Private · '+named(from)){
+  if(!$('#'+source).checked||!canWrite(from)||from===game.me||typeof raw!=='string')return;
   const text=raw.replace(/[\x00-\x1f\x7f]/g,' ').trim();
   if(!text||/(?:\b2\.[\w-]{15,}|BCA2\.|BCOSSM2|BC OSSM|https?:\/\/|(?:^|\D)\d(?:[ -]?\d){5}(?!\d)|[?&#](?:key|code)=|^\/?ossm-)/i.test(text))return;
   privateCount=Math.min(99,privateCount+1);privateSender=from;
   $('#privateClear').hidden=false;setText($('#privateClear'),'Mark read ('+privateCount+')');
   if($('#streamMode').checked||document.hidden)return;
-  $('#privateFrom').textContent=(source==='whispers'?'Whisper':'Private')+' · '+named(from);
+  $('#privateFrom').textContent=[...title].slice(0,60).join('');
   $('#privateText').textContent=[...text].slice(0,250).join('');
   privateCard.hidden=false;clearTimeout(privateTimer);privateTimer=setTimeout(hidePrivate,9000);
   if($('#privateAudio').checked&&privateAudio?.state==='running'){
@@ -4202,7 +4223,9 @@ ui.addEventListener('click',enablePrivateAudio);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hidePrivate();});
 $('#privateRead').onclick=$('#privateClear').onclick=clearPrivate;
 $('#privateHide').onclick=hidePrivate;
-for(const id of ['directChat','whispers','streamMode'])remember(id,clearPrivate);
+for(const id of ['whispers','streamMode'])remember(id,clearPrivate);
+// Guests with a link can write as long as this is on
+remember('directChat',()=>{clearPrivate();for(const g of outsideGuests())outsideReady(g);});
 remember('privateAudio',enablePrivateAudio);
 remember('privateM5');
 // A new name: what an older version stored was off by default, not a choice
@@ -4210,7 +4233,7 @@ remember('remoteLimits',on=>{m5Key='';m5LiveAt=-Infinity;if(!on)setOverride(fals
 function clubTick(){
   sessionSummary();
   connectionButtons();
-  if(privateSender!==null&&(!eligible(privateSender)||room()!==scope))clearPrivate();
+  if(privateSender!==null&&!canWrite(privateSender))clearPrivate();
 }
 // Mirror rendered whispers only. Never read unfiltered network content or re-display old history.
 let chatLog=null;
@@ -4222,7 +4245,7 @@ const chatObserver=new MutationObserver(records=>{
     if(!Number.isSafeInteger(id)||!member(id)||ChatRoomOwnerPresenceRule('BlockWhisper',member(id)))continue;
     const copy=el.cloneNode(true);
     copy.querySelectorAll('time,.ChatMessageTime,.ChatMessageName,.chat-room-message-reply,.chat-room-message-original,button,script,style,[hidden]').forEach(n=>n.remove());
-    privateMessage(id,copy.textContent.replace(/^\s*(?:whisper from)\s*:?\s*/i,''),'whispers');
+    privateMessage(id,copy.textContent.replace(/^\s*(?:whisper from)\s*:?\s*/i,''),'whispers','Whisper · '+named(id));
   }
 });
 function followChat(){

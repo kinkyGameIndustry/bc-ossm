@@ -1,8 +1,8 @@
 # M5 remote
 
-Needs M5 Remote 2.7.14 with the **Bondage Club** add-on 0.4.0, and OSSM firmware that passes messages on. Install the add-on under **Settings → Web settings** of the remote, then turn it on under **Settings → Add-ons**.
+Needs M5 Remote 2.7.15 with the **Bondage Club** add-on 0.5.0, and OSSM firmware that passes messages on. Install the add-on under **Settings → Web settings** of the remote, then turn it on under **Settings → Add-ons**.
 
-**Limits.** The orange **BC limits** screen works like Control, but only changes the limits of BC: max speed, depth and stroke. A lower max speed is sent by itself. For anything else press **STOP**, then **Apply**; wider limits ask for a confirmation. It opens by itself when BC takes the machine, or with the Quick tile **BC limits**. Set **Open BC limits** to **Manual** to use only the tile; the tile **BC settings** opens the settings.
+**Limits.** The orange **BC limits** screen works like Control, but only changes the limits of BC: max speed, depth and stroke. Turn a knob and BC follows at once, also while the machine moves. **Patterns** chooses the pattern of BC. Neither starts anything. The screen opens by itself when BC takes the machine, or with the Quick tile **BC limits**. Set **Open BC limits** to **Manual** to use only the tile; the tile **BC settings** opens the settings.
 
 **Override.** The M5 takes control. Everything BC was moving stops, the panel shows **M5 is in control**, and nothing in BC can move the machine: not you, guests, turns or the game. The M5 opens its Control screen and uses its own limits. Nothing moves until you press START there.
 

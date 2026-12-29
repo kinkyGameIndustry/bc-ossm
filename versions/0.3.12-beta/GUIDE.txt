@@ -33,8 +33,8 @@ Choose who can control, then Start sharing and Activate. Take turns gives player
 One invited player: players with the add-on get an invitation, others get a link by whisper. Link and reply works without a connection server.
 
 M5 REMOTE
-Needs M5 Remote 2.7.14 and its Bondage Club add-on 0.4.0.
-Limits: the orange BC limits screen sets max speed, depth and stroke of BC. A lower max speed is sent by itself. For the rest, press STOP, then Apply. It opens by itself when BC starts, or with the Quick tile BC limits (setting Open BC limits: Automatic or Manual).
+Needs M5 Remote 2.7.15 and its Bondage Club add-on 0.5.0.
+Limits: the orange BC limits screen sets max speed, depth and stroke of BC. Turn a knob and BC follows at once, also while it moves. Patterns chooses the pattern of BC. Nothing starts by itself. It opens by itself when BC starts, or with the Quick tile BC limits (setting Open BC limits: Automatic or Manual).
 Override: the M5 takes control and BC moves nothing. Press START on the M5 to move. Hand back on the M5, or Take back in BC, stops the machine; select Activate to go on. The M5 keeps joint control until you choose View only on it.
 STOP always works. BC stays connected but inactive: select Activate to go on. If the M5 or BC drops out, the OSSM pauses.
 Turn this off under Settings → Messages and M5. Player names and counts go over the radio unencrypted; messages never do.

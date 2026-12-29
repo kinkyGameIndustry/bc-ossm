@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         BC OSSM · Next Gen
 // @namespace    https://github.com/kinkyGameIndustry/bc-ossm
-// @version      1.0.0
+// @version      1.0.1
 // @description  Loads the current BC OSSM add-on in Bondage Club R135
 // @author       kinkyGameIndustry
 // @homepageURL  https://github.com/kinkyGameIndustry/bc-ossm
@@ -19,7 +19,8 @@
 (function(){
   'use strict';
   const script=document.createElement('script');
-  script.src='https://kinkygameindustry.github.io/bc-ossm/BCOSSM.js';
+  // The minute in the address keeps the browser from using an older copy
+  script.src='https://kinkygameindustry.github.io/bc-ossm/BCOSSM.js?t='+Math.floor(Date.now()/60000);
   script.onerror=()=>console.error('BC OSSM could not be loaded. Reload the game to try again.');
   document.head.append(script);
 })();

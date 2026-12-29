@@ -19,7 +19,8 @@
 (function(){
   'use strict';
   const script=document.createElement('script');
-  script.src='https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.js';
+  // The minute in the address keeps the browser from using an older copy
+  script.src='https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.js?t='+Math.floor(Date.now()/60000);
   script.onerror=()=>console.error('BC OSSM could not be loaded. Reload the game to try again.');
   document.head.append(script);
 })();

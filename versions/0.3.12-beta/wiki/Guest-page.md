@@ -1,30 +1,30 @@
-# Invitations and guest page
+# Links and guest page
 
-For a private session, the host selects **Delen → Who can control → Only the player I invite**. Select the player and verify their member number. Choose separately whether to allow patterns and speed, manual position and chat.
+> Whoever has a link controls your machine within your limits. You can see each other's IP address.
 
-> Invitations and replies contain network details. Use private messages only. A direct connection can reveal your IP address. Keep the M5 link, machine key and device code private.
+## Make a link
 
-## Invite a player with the add-on
+**Share → Create link** copies a private link, for example `https://kinkygameindustry.github.io/bc-ossm/guest#…`. It works in any browser, for one person at a time. Choose how long, and whether patterns, manual position and camera are included. At most five links. **Revoke** ends one.
 
-Under **Connection method**, choose **In game · with add-on** and select **Invite**. The guest selects **Accept** or **Decline** at the top of the panel. The invitation expires after 90 seconds. Once the guest is approved, the host checks the connection and selects **Activate** when ready for movement.
+## Send link to everyone who enters
 
-**Detect automatically** tries the add-on first. If there is no response within three seconds, it sends a guest link by whisper. Choose the in-game option above to avoid sending an automatic guest link.
+Off until you turn it on, and off again after a reload or in another room.
 
-## Invite a player without the add-on
+- Each player who enters gets one personal link by whisper. Never yourself, or players you block or ghost.
+- **Send to everyone here** does the same for players who are already in the room.
+- Guests take turns: the time under **Take turns**, or one minute. With turns on in the room, they join that queue.
+- A link ends five minutes after its player leaves. It works again if they come back.
+- At most 20 links and 8 connected guests.
+- **Revoke all links**, **STOP**, **Stop sharing** or **Disconnect** ends them all.
 
-1. **Host** — Under **Connection method**, choose **Guest page · without add-on** and select **Invite**. Leave the custom guest page field blank for the default page. Use **Copy invitation** if you need to send the invitation privately yourself.
-2. **Guest** — Open the link within five minutes. You can also paste the full invitation link into **Invitation** on the [default guest page](https://kinkygameindustry.github.io/bc-ossm/Gast.html). Select **Connect**.
-3. **Guest** — Whisper the short reply to the host.
-4. **Host** — The add-on processes the reply automatically. If it does not, paste it into the reply field and select **Apply reply**.
-5. **Guest** — Whisper the six-digit verification code that appears to the host.
-6. **Host** — Verify the sender’s member number. The whispered code is filled in for you. Select **Allow access** and review your limits before selecting **Activate**. If the machine is already active, the guest can control it as soon as you allow access.
+## Invite one player
 
-## During and after the session
+**Share → Who can control → One invited player**, then **Invite**. Players with the add-on get an invitation in the game. Others get a link by whisper, valid for five minutes.
 
-The guest sees the position from **OUT** to **DEEP**, reported movement and available permissions. **View only** means movement controls are unavailable. Depending on permissions, guests can use game pulses, **Speed**, **Pattern**, **Sensation**, **Start pattern**, **Surprise me** and **Manual position**. In the game, press and hold **Hold to move** and release it to end that command.
+**Browser · link and reply** needs no connection server: the guest whispers a reply and a code, and you select **Allow access**.
 
-While connected, the host can switch camera, chat, patterns and speed, and manual position on and off with the checkboxes. Nobody has to reconnect.
+## As a guest
 
-The guest can [send reactions](Voting-and-reactions.md), select **STOP** to cancel their own commands and choose **Leave** to exit. The host selects **Revoke** to end the invitation or session. For a full stop, use the [host’s STOP button](Stopping-and-troubleshooting.md).
+Open the link and select **Connect**. Choose a pattern and **Start**, or drag **Manual position**. **STOP** ends your own movement. Lost the connection? Select **Connect** again.
 
 [Back to contents](Home.md)

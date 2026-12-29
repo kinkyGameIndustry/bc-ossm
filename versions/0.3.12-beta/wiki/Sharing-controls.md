@@ -1,6 +1,6 @@
 # Sharing controls
 
-Everyone using the add-on should run beta 0.3.9. Agree in advance on who can operate the machine, which features to share and when to stop.
+Everyone using the add-on should run beta 0.3.12. Agree in advance on who can operate the machine, which features to share and when to stop.
 
 ## Set access as the host
 

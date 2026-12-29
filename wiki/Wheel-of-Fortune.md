@@ -4,18 +4,18 @@ The **Wheel of Fortune** randomly chooses one volunteer from the queue. The winn
 
 ## Host a round
 
-1. In a room, open **OSSM → Share controls**. Under **Who can control**, choose the room, friends or approved players. Private invitations have no queue.
+1. In a room, open **OSSM → Delen**. Under **Who can control**, choose the room, friends or approved players. Private invitations have no queue.
 2. Grant the permissions you want, such as **Allow patterns and speed**. Check your limits and enabled game modes.
 3. Under **Take turns**, choose 30 seconds, 1 minute, 2 minutes or 5 minutes per turn. Then select **Next turn → Wheel of fortune**.
 4. Select **Start sharing**. Grant [temporary access](Sharing-controls.md) if needed. Wait for players to select **Join queue**.
-5. Select **Activate** when ready for movement. Select **🎡 Spin the wheel**. After about 4.5 seconds, the winner’s turn begins. Players see the same result.
+5. Select **Bediening → Activate** when ready for movement. Return to **Delen** and select **🎡 Spin the wheel**. After about 4.5 seconds, the winner’s turn begins. Players see the same result.
 6. Let the turn expire or select **Skip turn** to end it early. Select **Spin the wheel** again for the next round.
 
 Want turns to advance automatically? Choose **In queue order**. When the machine is active and no turn is in progress, the first person waiting gets the next turn. **Off · everyone at once** lets multiple authorized players operate the machine at the same time.
 
 ## Join as a player
 
-Open **Controls shared with you**, select the host and choose **Join queue**. Up to 20 players can wait. Each player gets one place in the queue. Select **Leave queue** to withdraw.
+Under **Controls shared with you**, select the host and choose **Join queue**. Up to 20 players can wait. Each player gets one place in the queue. Select **Leave queue** to withdraw.
 
 - **If you win**, your name leaves the queue. If the host allows it, choose a pattern and speed and select **Start pattern**.
 - **To finish early**, select **End my turn**. To give your remaining time to someone else, select a waiting player and choose **Pass turn**. The recipient gets at least five seconds.

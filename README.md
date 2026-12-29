@@ -1,8 +1,17 @@
-# BC OSSM · Next Gen beta 0.3.7
+# BC OSSM · Next Gen beta 0.3.12
 
-BC OSSM mirrors supported interactions between your Bondage Club character and other players on a real OSSM Next Gen fuck machine. Choose which interactions trigger movement and set your own speed, depth and stroke length limits. You can also let the whole room, friends or one invited player control the machine, with patterns, sensation, manual position, a voluntary queue, a wheel of fortune, votes and reactions. Use beta 0.3.7 on both sides for shared control.
+BC OSSM mirrors supported interactions between your Bondage Club character and other players on a real OSSM Next Gen fuck machine. Choose which interactions trigger movement and set your own speed, depth and stroke length limits. You can also let the whole room, friends or one invited player control the machine, with patterns, sensation, manual position, a voluntary queue, a wheel of fortune, votes and reactions. Use beta 0.3.12 on both sides for shared control.
 
 [User guide](wiki/Home.md) · [Wheel of Fortune](wiki/Wheel-of-Fortune.md) · [Stopping and troubleshooting](wiki/Stopping-and-troubleshooting.md)
+
+## Editions for R135
+
+| Version | Beta | Demo |
+| --- | --- | --- |
+| 0.3.12 | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.user.js) · [Guide](versions/0.3.12-beta/README.md) | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-demo/BCOSSM.user.js) · [Guide](versions/0.3.12-demo/README.md) |
+| 0.3.11 | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.11-beta/BCOSSM.user.js) | [Install](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.11-demo/BCOSSM.user.js) |
+
+Enable one edition at a time. The standard loader below uses beta 12. The demo gives people in the room a way to request a link. Before sharing your screen, check the personal message settings and stream mode.
 
 ## Installation
 

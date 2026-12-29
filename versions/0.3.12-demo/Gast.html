@@ -28,7 +28,7 @@ body:not(.on) #react{display:none}
 form{display:flex;flex-wrap:wrap;gap:6px}form input{flex:1}#log{flex:1 0 100%;font-size:13px;max-height:4.2em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 video{display:block;background:#000;border-radius:12px;object-fit:contain}
 #controls{display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto;scrollbar-width:none}
-.line{display:flex;align-items:center;gap:8px;min-height:36px;flex:none}.line label{width:76px;font-size:14px}.line output{width:42px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+.line{display:flex;align-items:center;gap:8px;min-height:36px;flex:none}.line label{width:76px;font-size:14px}.line output{width:66px;flex:none;white-space:nowrap;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
 #patterns{display:contents}#surprise{padding:6px 10px}
 #patternInfo,#preview,#manualInfo{display:none}#holdNote{font-size:12px;line-height:16px;color:#8fe9d3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#preview{background:#1a2333;border-radius:10px;padding:4px 6px}#preview svg{width:100%;height:auto}#preview small{display:none}
 .stick{background:#1a2333;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;padding:2px 0}.stick:active{cursor:grabbing}.stick svg{height:clamp(76px,15vh,118px);max-width:100%;aspect-ratio:320/108;margin:auto}
@@ -70,7 +70,7 @@ video{display:block;background:#000;border-radius:12px;object-fit:contain}
 <div id="patterns" hidden><div class="line"><label for="pattern">Pattern</label><select id="pattern"></select><button id="surprise" title="Surprise me" aria-label="Surprise me">🎲</button></div>
 <div id="preview"></div><small id="patternInfo"></small>
 <div class="line feel"><label for="sensation">Sensation</label><input id="sensation" type="range" min="-100" max="100" value="0"><output id="sensationOut">0</output></div></div>
-<div id="manual" hidden><p id="holdNote"></p><div id="spot" class="stick" aria-label="Manual position"></div><small id="manualInfo">Left is out, right is deep. 0% and 100% are the limits of the host. Speed sets how fast the machine follows. 3 seconds after you let go, the pattern goes on; STOP prevents that.</small></div>
+<div id="manual" hidden><p id="holdNote"></p><div id="spot" class="stick" aria-label="Manual position"></div><small id="manualInfo">Left is out, right is deep. The ends are the limits of the host. Speed sets how fast the machine follows. 3 seconds after you let go, the pattern goes on; STOP prevents that.</small></div>
 <div id="go"><button id="play">▶ Start</button><button id="stop">■ STOP</button></div></div></div></div>
 <script>
 // Used by the add-on and by the standalone guest page: controls, pattern explanation and preview.
@@ -186,10 +186,17 @@ function previewer(el){
 }
 // A manual position is kept while it is held and this long after letting go; then whatever was playing goes on
 const HOLD_MS=3000,HOLD_BEAT=700;
+/** The units chosen in an OSSM, with its own measures: millimeters or percent. Only what people read; everything sent stays in percent. */
+const PERCENT={mm:false,travel:0,speed:0};
+const readUnits=u=>u&&typeof u==='object'&&[u.travel,u.speed].every(n=>Number.isFinite(n)&&n>0&&n<=5000)?{mm:u.mm===true,travel:u.travel,speed:u.speed}:PERCENT;
+const lengthText=(percent,u=PERCENT)=>u.mm?Math.round(percent*u.travel/100)+' mm':Math.round(percent)+'%';
+const speedText=(percent,u=PERCENT)=>u.mm?Math.round(percent*u.speed/100)+' mm/s':Math.round(percent)+'%';
+/** The labels of a manual position: counted from all the way out, like depth. Without units from the OSSM it is a part of the stroke. */
+const spotText=(u,range)=>v=>u?.travel&&range?lengthText((range.depth-range.stroke)*100+range.stroke*v,u):v+'%';
 /** What a manual position does right now. left: milliseconds until it ends; pattern: something was playing and goes on. */
 function holdText(el,left,pattern){
-  if(el.held)return '✋ Holding at '+el.value+'%'+(pattern?' · the pattern waits':' · the machine stays here');
-  if(left>0)return pattern?'Let go · the pattern goes on in '+Math.ceil(left/1000)+' s':'Let go at '+el.value+'% · the machine stays here';
+  if(el.held)return '✋ Holding at '+el.text(+el.value)+(pattern?' · the pattern waits':' · the machine stays here');
+  if(left>0)return pattern?'Let go · the pattern goes on in '+Math.ceil(left/1000)+' s':'Let go at '+el.text(+el.value)+' · the machine stays here';
   return 'Drag the tip and hold it: the machine follows';
 }
 /** A dildo to drag between out (left) and deep (right): its tip is the position. Has value 0-100 and calls oninput while it moves,
@@ -201,16 +208,19 @@ function stick(el){
 <path d="M122 34H288a18 18 0 0 1 18 18v4a18 18 0 0 1-18 18H122z" fill="#0d1422"/><path d="M122 34H288a18 18 0 0 1 18 18v4a18 18 0 0 1-18 18H122" fill="none" stroke="#5a6b8c" stroke-width="2"/>
 <g class="toy"><rect x="-400" y="50" width="296" height="8" fill="#8fa0bf"/><rect x="-106" y="36" width="12" height="36" rx="5" fill="#6b32d6"/><rect x="-96" y="42" width="82" height="24" fill="#8f5cf0"/><rect x="-94" y="45" width="78" height="6" rx="3" fill="#b18cff"/><path d="M-20 40h8q12 3 12 14t-12 14h-8q5-14 0-28z" fill="#d9c2ff"/></g>
 ${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width="1.500"/>`).join('')}
-<text x="${x(50)}" y="99" fill="#b4c3d9" font-size="12" text-anchor="middle">50%</text>
-<text x="${x(0)}" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="middle">0% Out</text><text x="308" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="end">Deep 100%</text>
+<text x="${x(50)}" y="99" fill="#b4c3d9" font-size="12" text-anchor="middle" class="mid"></text>
+<text x="${x(0)}" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="middle" class="out"></text><text x="308" y="99" fill="#e8eefb" font-size="13" font-weight="700" text-anchor="end" class="deep"></text>
 <path class="mark" d="M0 24V80" stroke="#80e7cf" stroke-width="3" stroke-linecap="round"/>
 <g class="tag"><rect x="-26" y="2" width="52" height="24" rx="12" fill="#80e7cf"/><text class="pct" y="19.500" fill="#10131c" font-size="15" font-weight="700" text-anchor="middle"></text></g></svg>`;
-  let current=0;
+  let current=0,text=v=>v+'%';
   const draw=()=>{
     for(const part of ['.toy','.mark','.tag'])el.querySelector(part).setAttribute('transform',`translate(${x(current)} 0)`);
-    el.querySelector('.pct').textContent=current+'%';el.setAttribute('aria-valuenow',current);el.setAttribute('aria-valuetext',current+'% deep');
+    for(const [q,t] of [['.pct',text(current)],['.mid',text(50).endsWith('%')?text(50):''],['.out',text(0)+' Out'],['.deep','Deep '+text(100)]])setText(el.querySelector(q),t);
+    el.setAttribute('aria-valuenow',current);el.setAttribute('aria-valuetext',text(current)+' deep');
   };
   Object.defineProperty(el,'value',{get:()=>String(current),set:v=>{current=Math.min(100,Math.max(0,Math.round(Number(v)||0)));draw();}});
+  /** How a value from 0 to 100 is written. */
+  Object.defineProperty(el,'text',{get:()=>text,set:f=>{text=f;draw();}});
   const at=e=>{const r=el.firstElementChild.getBoundingClientRect();el.value=((e.clientX-r.left)/r.width*320-LEFT)/LENGTH*100;el.oninput?.();};
   let beat=0;
   Object.defineProperty(el,'held',{get:()=>!!beat});
@@ -222,9 +232,9 @@ ${[0,25,50,75,100].map(v=>`<path d="M${x(v)} 78v6" stroke="#8fa0bf" stroke-width
   draw();
 }
 /** What the device reports, as text. */
-function motionText(r){
+function motionText(r,u){
   if(!r)return 'no recent report';
-  return [r.state,r.moving?'moving'+(r.speed?' · set to '+r.speed+'%':''):'standing still',r.velocity?r.velocity+' mm/s':''].filter(Boolean).join(' · ');
+  return [r.state,r.moving?'moving'+(r.speed?' · set to '+speedText(r.speed,u):''):'standing still',r.velocity?u&&!u.mm&&u.speed?speedText(r.velocity*100/u.speed,u):r.velocity+' mm/s':''].filter(Boolean).join(' · ');
 }
 
 // Real positions of a machine elsewhere, played back a moment later at the pace they were taken
@@ -446,6 +456,13 @@ function showPatterns(list){
   if(texts.has(old))$('#pattern').value=old;
   explain();
 }
+// The units of the host's OSSM, with the limits of its last positions
+let units=PERCENT,unitsShown='';
+function showUnits(){
+  const range=track.seen>0?track:null,key=JSON.stringify([units,range&&[range.depth,range.stroke]]);
+  if(key===unitsShown)return;
+  unitsShown=key;$('#spot').text=spotText(units,range);refresh();
+}
 function showState(m){
   active=m.active;if(!active){playing=false;quiet=0;$('#spot').release();}
   rights={play:m.play!==false,manual:m.manual===true};fav=Array.isArray(m.fav)?m.fav.filter(i=>texts.has(String(i))):[];
@@ -457,10 +474,11 @@ function showState(m){
   explain();refresh();
   $('#who').textContent=typeof m.wait==='string'&&m.wait?m.wait.slice(0,200):!active?'Waiting for the host to select Activate.':Number.isInteger(m.by)?'Controlled by '+(m.by===m.you?'you':typeof m.name==='string'&&m.name?m.name.slice(0,40):'another player'):'Active. Nobody is controlling the machine right now.';
   $('#status').className=active?'':'waiting';
+  units=readUnits(m.units);showUnits();
   const r=m.motion??{};
-  $('#motion').textContent='Requested: '+(r.want?r.want+'%':'no motion')+' · Reported: '+motionText(typeof r.state==='string'?r:null);
+  $('#motion').textContent='Requested: '+(r.want?speedText(r.want,units):'no motion')+' · Reported: '+motionText(typeof r.state==='string'?r:null,units);
 }
-function refresh(){setText($('#play'),playing?now()<quiet?'✋ Holding':'▶ Playing':'▶ Start');$('#play').className=playing?'busy':'';setText($('#powerOut'),$('#power').value+'%');setText($('#holdNote'),active?holdText($('#spot'),quiet-now(),playing):'Manual position works when it is your turn');}
+function refresh(){setText($('#play'),playing?now()<quiet?'✋ Holding':'▶ Playing':'▶ Start');$('#play').className=playing?'busy':'';setText($('#powerOut'),speedText(+$('#power').value,units));setText($('#holdNote'),active?holdText($('#spot'),quiet-now(),playing):'Manual position works when it is your turn');}
 const fresh=()=>active&&now()-stampAt<900;
 // A held position goes before the pattern: until quiet nothing is played
 let quiet=0,played=0;
@@ -485,7 +503,7 @@ const track=newTrack();
 let drawing=false,lastDrawn=0;
 function addTrack(m){
   if(!validTrack(m))return;
-  trackPush(track,m,250);
+  trackPush(track,m,250);showUnits();
   if(!drawing){drawing=true;requestAnimationFrame(drawRail);}
 }
 function drawRail(time){

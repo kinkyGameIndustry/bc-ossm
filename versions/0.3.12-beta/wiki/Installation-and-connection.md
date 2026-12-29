@@ -9,7 +9,7 @@ Disable other copies of BC OSSM, including FUSAM, before enabling this beta. Cho
 ### Violentmonkey
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/).
-2. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.9-beta/BCOSSM.user.js) and confirm installation.
+2. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.user.js) and confirm installation.
 3. Reload [Bondage Club R135](https://bondage-europe.com/R135/BondageClub/). The script also works with www and loads the published version on each reload.
 4. Open **OSSM** in the bottom right corner or go to **Preferences → Extensions → BC OSSM**.
 
@@ -17,7 +17,7 @@ Disable other copies of BC OSSM, including FUSAM, before enabling this beta. Cho
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/).
 2. **Chrome, Edge, Brave or Opera only:** allow userscripts. Open `chrome://extensions` (`edge://extensions` in Edge), select **Details** for Tampermonkey and turn on **Allow User Scripts**. If that option is missing, turn on **Developer mode** on the extensions page.
-3. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.9-beta/BCOSSM.user.js) and select **Install**.
+3. Open [BCOSSM.user.js](https://kinkygameindustry.github.io/bc-ossm/versions/0.3.12-beta/BCOSSM.user.js) and select **Install**.
 4. Reload [Bondage Club R135](https://bondage-europe.com/R135/BondageClub/) and open **OSSM** in the bottom right corner.
 
 If you also have Violentmonkey in this browser, turn the script off there.
@@ -36,10 +36,10 @@ Settings are stored per browser and per address. After switching browsers, or be
 
 ## Connect your machine
 
-1. Join the same Wi-Fi network as your Next Gen. Open **OSSM → Connect your own OSSM**.
+1. Join the same Wi-Fi network as your Next Gen. Select **OSSM → Find local OSSM** to check ossm.local, or choose **Enter address or M5 link**.
 2. Paste the complete M5 viewer link into **Key**, or enter **Host or IP**, **Key** and the six-digit device **Code** separately.
 3. Decide whether to select **Remember on this device**. The browser stores these details unencrypted. Other add-ons on the same site can read them. Select **Forget** to delete saved details.
-4. Select **Save**, then **Connect**. Allow local network access if prompted. Your browser must permit a local WebSocket connection from the HTTPS page. **Firefox** blocks this by default, with any userscript manager: set `network.websocket.allowInsecureFromHTTPS` to `true` in `about:config`. This applies to every website and makes Firefox less strict, so Chrome or Edge is simpler.
+4. Select **Save**, then **Connect** or **Connect locally**. The local button appears after a compatible reply. Allow local network access if prompted. Your browser must permit a local WebSocket connection from the HTTPS page. **Firefox** blocks this by default, with any userscript manager: set `network.websocket.allowInsecureFromHTTPS` to `true` in `about:config`. This applies to every website and makes Firefox less strict, so Chrome or Edge is simpler.
 5. Check who has control. If the M5 or another app is in control, select **Take over** when ready.
 6. If calibration is required, clear the entire travel range and select **Calibrate** twice. The machine can move during calibration.
 

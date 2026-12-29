@@ -1,10 +1,10 @@
 # Sharing controls
 
-Everyone using the add-on should run beta 0.3.7. Agree in advance on who can operate the machine, which features to share and when to stop.
+Everyone using the add-on should run beta 0.3.12. Agree in advance on who can operate the machine, which features to share and when to stop.
 
 ## Set access as the host
 
-In a room, open **Share controls → Who can control**. Choose the audience first. Changing it later ends sharing and the current session, so you will need to share again. The machine stays active.
+In a room, open **Delen → Who can control**. Choose the audience first. Changing it later ends sharing and the current session, so you will need to share again. The machine stays active.
 
 | Option | Who gets access? |
 | --- | --- |

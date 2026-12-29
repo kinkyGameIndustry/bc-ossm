@@ -1,5 +1,9 @@
 # Overlay and privacy
 
+## Personal overlay and M5
+
+Permitted one-to-one messages appear for nine seconds. Whisper previews and the unread count on the M5 are opt-in. Stream mode hides previews on the personal overlay. Sharing your whole screen may still reveal the normal chat. The radio link carries player names, motion data, limits and optional counts without encryption. Private message text stays off that link.
+
 ## Who can see what?
 
 | Feature | Who receives information? | How to turn it off |
@@ -11,7 +15,7 @@
 
 ## Adjust the overlay
 
-Open **Preferences → Extensions → BC OSSM** or select **Instellingen** in the OSSM panel. Your browser remembers these choices after a reload. Switching off **Show OSSM overlay in the game** hides all overlays locally. It does not stop motion or room updates.
+Open **Preferences → Extensions → BC OSSM** or select **⚙** in the OSSM panel. Your browser remembers these choices after a reload. Switching off **Show OSSM overlay in the game** hides all overlays locally. It does not stop motion or room updates.
 
 Choose **Machine** or **Slim bar**. Adjust **Width** for the main overlay and **Background** for opacity. **Reset overlay position** returns the main overlay to the bottom centre.
 

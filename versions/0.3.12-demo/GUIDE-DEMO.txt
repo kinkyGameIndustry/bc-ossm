@@ -1,4 +1,4 @@
-BC OSSM demo 0.3.10 · Bondage Club R135
+BC OSSM demo 0.3.12 · Bondage Club R135
 
 A separate variant of BC OSSM to show the add-on to a room. It contains everything of the normal add-on plus the Demo tab. Enable only one copy of BC OSSM at a time. Your settings are shared between both.
 
